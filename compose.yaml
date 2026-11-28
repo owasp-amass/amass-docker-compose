@@ -394,7 +394,7 @@ services:
       AMASS_RESOLVER_QPS: ${AMASS_RESOLVER_QPS:-}
       # Active probes in flight at once from the engine's public address, to
       # one registered domain, one host name and one IP address (defaults 16,
-      # 2 and 4; 0 removes a limit). An enumeration's options.probe_per_*
+      # 4 and 8; 0 removes a limit). An enumeration's options.probe_per_*
       # can set lower limits for its own probes.
       AMASS_PROBE_PER_DOMAIN: ${AMASS_PROBE_PER_DOMAIN:-}
       AMASS_PROBE_PER_NAME: ${AMASS_PROBE_PER_NAME:-}
