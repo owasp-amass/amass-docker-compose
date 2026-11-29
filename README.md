@@ -71,7 +71,7 @@ assistants over MCP and test-stack checks.
 
 1. Recommended: open the `.env` file and assign a new POSTGRES_PASSWORD and AMASS_PASSWORD. Save. **This cannot be performed after you start the Docker Compose and the database has been created.**
 2. Make desired changes to the `config.yaml` file, being sure to replace the password field of the `database` value with the password you assigned as your AMASS_PASSWORD. Save.
-3. Optional: update your `datasources.yaml` file by uncommenting data sources and adding account credentials. With the AI stack (`./scripts/up`), you can instead keep keys encrypted in the Asset Database, where every engine on it finds them: `docker compose run --rm -T secrets set Shodan apikey < shodan.key`, and `docker compose run --rm secrets list` to see what is stored. Their key, `data/state/.secrets-key`, is made by `./scripts/up`; back it up with the database.
+3. Optional: add data source keys. They are kept encrypted in the Asset Database, where every engine on it finds them: `docker compose run --rm -T secrets set Shodan apikey < shodan.key`, and `docker compose run --rm secrets list` to see what is stored. Their key, `data/state/.secrets-key`, is made by `./scripts/up`; back it up with the database. `docker compose run --rm enum -list-sources` shows which data sources need keys, and which fields each reads.
 
 ### Build the Docker Images
 
@@ -90,7 +90,7 @@ assistants over MCP and test-stack checks.
 
 1. Make the local repo your current working directory: `cd amass-docker-compose`
 2. Shutdown the Amass framework within the Docker environment: `docker compose down`
-3. Backup the `.env`, `config/config.yaml`, and `config/datasources.yaml` files.
+3. Backup the `.env` and `config/config.yaml` files, and `data/state/.secrets-key`.
 4. Backup the following directories: `assetdb`, `data`, and `logs`
 5. Update the compose local repo with the following command: `git pull origin master`
 6. Restore the files and directories backed up in Steps 3 and 4.

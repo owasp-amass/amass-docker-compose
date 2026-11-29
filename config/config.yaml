@@ -41,7 +41,9 @@ scope:
 #  blacklist: # subdomains to be blacklisted
 #    - example.owasp.org
 options:
-  datasources: "./datasources.yaml"
+  # Data source keys are not kept in this file: store them encrypted in the
+  # Asset Database (docker compose run --rm -T secrets set Shodan apikey <
+  # shodan.key) or give them to the engine as AMASS_SECRET_<SOURCE>_<FIELD>.
   engine: "http://engine:4000"
   # be sure to set your username and password in the following URI to the 
   # AMASS_USER and AMASS_PASSWORD values, respectively, in your .env file

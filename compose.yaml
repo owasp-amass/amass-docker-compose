@@ -234,9 +234,6 @@ services:
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
       - ./config:/.config/amass:ro
-      # Writable for data source keys entered on the key pages when the
-      # server has no secrets key.
-      - ./config/datasources.yaml:/.config/amass/datasources.yaml:rw
       - ./data/state:/data:rw
       # Read-only: vuln-refresh keeps the vulnerability data current.
       - ./data:/amass-data:ro
@@ -385,7 +382,7 @@ services:
       AMASS_ATTRIBUTION: ${AMASS_ATTRIBUTION:-auto}
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
       # Data source credentials kept in the Asset Database are encrypted
-      # under this key; the datasources file and AMASS_SECRET_* come first.
+      # under this key; AMASS_SECRET_* in the environment comes first.
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
       # Set to 1 to log each session's database calls by plugin when it ends.
       AMASS_DB_STATS: ${AMASS_DB_STATS:-}

@@ -95,8 +95,7 @@ def main():
     for key in ("AMASS_MCP_OPERATOR_TOKEN", "AMASS_MCP_PUBLIC_URL", "AMASS_MCP_RUN_JOURNAL", "AMASS_REVIEW_JOURNAL"):
         assert key in env, f"mcp lacks {key}"
     writable = [v for v in services["mcp"].get("volumes", []) if not v.get("read_only")]
-    assert {v.get("target") for v in writable} <= {"/data", "/.config/amass/datasources.yaml"}, (
-        "mcp may write only its data directory and the datasources file")
+    assert {v.get("target") for v in writable} <= {"/data"}, "mcp may write only its data directory"
 
     for name in ("ollama", "ollama-pull", "open-webui"):
         image = services[name]["image"]
