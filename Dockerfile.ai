@@ -35,7 +35,7 @@ RUN go mod edit -replace=github.com/owasp-amass/asset-db=../asset-db \
 # an opaque final-stage COPY/checksum error.
 RUN for name in amass amass-mcp amass-mcp-http \
   amass-classifier amass-classifier-train amass-llm-provider-health \
-  oam_enum amass_engine ae_isready oam_assoc oam_i2y; do \
+  oam_enum amass_engine ae_isready oam_assoc; do \
     test -x "/go/bin/$name" || { echo >&2 "ERROR: required executable /go/bin/$name was not installed from pinned Amass commit $AMASS_SHA"; exit 1; }; \
   done
 
@@ -61,7 +61,6 @@ COPY --from=build /go/bin/oam_enum /bin/enum
 COPY --from=build /go/bin/amass_engine /bin/engine
 COPY --from=build /go/bin/ae_isready /bin/ae_isready
 COPY --from=build /go/bin/oam_assoc /bin/assoc
-COPY --from=build /go/bin/oam_i2y /bin/i2y
 ENV HOME=/
 USER amass
 WORKDIR /data
