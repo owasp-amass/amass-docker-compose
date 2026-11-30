@@ -339,9 +339,11 @@ services:
     volumes:
       - ./config:/.config/amass:rw
       - ./data/enum:/data:rw
+    # No dependency on the engine or the database: `docker compose run`
+    # recreates a dependency whose settings differ from the running
+    # container's, and recreating the engine ends every enumeration on it.
+    # The client waits for the engine to answer instead.
     depends_on:
-      engine:
-        condition: service_healthy
       syslog:
         condition: service_healthy
     entrypoint: /bin/enum
@@ -355,11 +357,9 @@ services:
     volumes:
       - ./config:/.config/amass:rw
       - ./data/assoc:/data:rw
+    # No dependency on the database, for the reason given for enum: recreating
+    # it under a running engine would end every enumeration.
     depends_on:
-      assetdb:
-        condition: service_healthy
-#      neo4j:
-#        condition: service_healthy
       syslog:
         condition: service_healthy
     entrypoint: /bin/assoc
