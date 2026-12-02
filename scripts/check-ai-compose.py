@@ -55,6 +55,12 @@ def main():
                 "ai", "lens", "review", "secrets", "mcp", "mcp-stdio", "classifier", "classifier-train",
                 "provider-health"):
         assert services[svc].get("image") == image, f"{svc} uses mismatched Amass image"
+    # the engine refuses other containers without credentials, so it and its
+    # clients carry the same pair
+    for svc in ("engine", "enum", "assoc", "ai", "mcp", "mcp-stdio"):
+        env = services[svc].get("environment", {})
+        assert "AMASS_ENGINE_USER" in env and "AMASS_ENGINE_PASSWORD" in env, \
+            f"{svc} lacks the engine API credentials"
     for svc, cmd in (("lens", "lens"), ("review", "review"), ("secrets", "secrets")):
         assert services[svc].get("entrypoint", [])[:2] == ["/bin/amass", cmd], f"{svc} must run amass {cmd}"
 

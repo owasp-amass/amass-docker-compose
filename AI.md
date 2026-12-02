@@ -367,6 +367,14 @@ internal Ollama service only. Use HTTPS for any remote provider; never
 expose the provider, classifier or database to the public Internet.
 The MCP port is bound to `127.0.0.1:18090` by default.
 
+The engine's API is not published to the host. The engine answers the other
+containers only when they send its credentials, and every service that talks
+to it is given them: `AMASS_ENGINE_USER` (default `amass`) and
+`AMASS_ENGINE_PASSWORD` (default: your `AMASS_PASSWORD`). To use a separate
+password, set `AMASS_ENGINE_PASSWORD` in `.env` and start the stack again so
+that every service gets it. A client you run outside the stack needs the same
+two variables, or the credentials in its engine URL.
+
 ## Classifier training
 
 The classifier starts **by default**, regardless of the generative model.

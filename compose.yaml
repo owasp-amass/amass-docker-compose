@@ -35,6 +35,14 @@ x-ai-provider-env: &ai-provider-env
   AMASS_LLM_MODEL_TIMEOUT: ${AMASS_LLM_MODEL_TIMEOUT:-4m}
   AMASS_LLM_INVESTIGATION_TIMEOUT: ${AMASS_LLM_INVESTIGATION_TIMEOUT:-12m}
 
+x-engine-api-env: &engine-api-env
+  # The engine's API answers clients outside its own container only when they
+  # send these credentials, so the engine and every service that talks to it
+  # get the same pair. The password is AMASS_PASSWORD unless
+  # AMASS_ENGINE_PASSWORD is set in .env.
+  AMASS_ENGINE_USER: ${AMASS_ENGINE_USER:-amass}
+  AMASS_ENGINE_PASSWORD: ${AMASS_ENGINE_PASSWORD:-${AMASS_PASSWORD:-}}
+
 services:
 
   # Optional CLI for ad-hoc investigations; NOT a daemon on 'up -d'.
@@ -54,7 +62,7 @@ services:
         AMASS_GID: ${AMASS_GID:-1000}
     env_file: [./config/logs/syslog.env]
     environment:
-      <<: *ai-provider-env
+      <<: [*ai-provider-env, *engine-api-env]
       XDG_CONFIG_HOME: /data/.config
       # The review journal the engine's automatic attribution also uses.
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
@@ -209,6 +217,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *engine-api-env
       XDG_CONFIG_HOME: /data/.config
       # A hosted document model's key (options.ai.documents.api_key_env),
       # taken from your shell's environment or .env.
@@ -257,6 +266,7 @@ services:
     profiles: [ai-stdio]
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *engine-api-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
@@ -336,6 +346,8 @@ services:
       - amass
     env_file:
       - ./config/logs/syslog.env
+    environment:
+      <<: *engine-api-env
     volumes:
       - ./config:/.config/amass:rw
       - ./data/enum:/data:rw
@@ -354,6 +366,8 @@ services:
       - amass
     env_file:
       - ./config/logs/syslog.env
+    environment:
+      <<: *engine-api-env
     volumes:
       - ./config:/.config/amass:rw
       - ./data/assoc:/data:rw
@@ -374,7 +388,7 @@ services:
       # The main model decides the admissions into scope that the evidence
       # leaves open, when attribution is auto. The document model is
       # configured on its own (options.ai.documents) and never used for it.
-      <<: *ai-provider-env
+      <<: [*ai-provider-env, *engine-api-env]
       POSTAL_SERVER_HOST: postal
       POSTAL_SERVER_PORT: 8000
       # Ownership attribution during enumeration (auto, journal or off); it
