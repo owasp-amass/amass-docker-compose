@@ -318,6 +318,17 @@ def ensure_secrets_key() -> None:
         handle.write(key + "\n")
 
 
+def ensure_engine_password() -> None:
+    """Gives the engine's API a password of its own, unless one is set: a
+    random AMASS_ENGINE_PASSWORD saved in .env, where every later Compose
+    command finds it, so the engine and the services that call it share it.
+    The engine answers the other containers only with it."""
+    if resolve_setting("AMASS_ENGINE_PASSWORD"):
+        return
+    set_dotenv_values({"AMASS_ENGINE_PASSWORD": secrets.token_urlsafe(32)})
+    print("Generated AMASS_ENGINE_PASSWORD, the engine API's password, in .env")
+
+
 # --------------------------------------------------------------------------- #
 # Host Ollama readiness (replaces curl; used only for the host-model path)
 # --------------------------------------------------------------------------- #
@@ -512,6 +523,7 @@ def up_main(argv=None) -> None:
     # The always-on core (collection + classifier). Recreate the classifier so
     # an updated trained model is never silently stale.
     ensure_secrets_key()
+    ensure_engine_password()
     print("Starting Amass collection and the classifier...")
     run(base + ["up", "-d", "--force-recreate", "--no-deps", "classifier"], check=True)
     run(base + ["up", "-d", "--build", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,

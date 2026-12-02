@@ -370,8 +370,10 @@ The MCP port is bound to `127.0.0.1:18090` by default.
 The engine's API is not published to the host. The engine answers the other
 containers only when they send its credentials, and every service that talks
 to it is given them: `AMASS_ENGINE_USER` (default `amass`) and
-`AMASS_ENGINE_PASSWORD` (default: your `AMASS_PASSWORD`). To use a separate
-password, set `AMASS_ENGINE_PASSWORD` in `.env` and start the stack again so
+`AMASS_ENGINE_PASSWORD`. The password is the engine API's own, never the
+database's: `./scripts/up` generates a random one in `.env` the first time it
+finds none, and every later Compose command reads it from there. To choose
+your own, set `AMASS_ENGINE_PASSWORD` in `.env` and start the stack again so
 that every service gets it. A client you run outside the stack needs the same
 two variables, or the credentials in its engine URL.
 

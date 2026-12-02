@@ -38,10 +38,12 @@ x-ai-provider-env: &ai-provider-env
 x-engine-api-env: &engine-api-env
   # The engine's API answers clients outside its own container only when they
   # send these credentials, so the engine and every service that talks to it
-  # get the same pair. The password is AMASS_PASSWORD unless
-  # AMASS_ENGINE_PASSWORD is set in .env.
+  # get the same pair. The password is AMASS_ENGINE_PASSWORD in .env, which
+  # scripts/up generates when it is not set; it is never the database's.
+  # Without one the engine answers only its own container, and tells the
+  # other services which variables to set.
   AMASS_ENGINE_USER: ${AMASS_ENGINE_USER:-amass}
-  AMASS_ENGINE_PASSWORD: ${AMASS_ENGINE_PASSWORD:-${AMASS_PASSWORD:-}}
+  AMASS_ENGINE_PASSWORD: ${AMASS_ENGINE_PASSWORD:-}
 
 services:
 
