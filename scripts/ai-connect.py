@@ -9,8 +9,10 @@ Each supported client is described in CLIENTS below: where its MCP
 configuration lives and the entry it expects. Clients that speak Streamable
 HTTP get the authenticated endpoint published on localhost; clients that
 only run local commands get a stdio bridge into the running mcp
-container (docker exec), so no Node or Python package is installed on the
-host. Files are backed up before they are changed, entries are replaced in
+container (docker exec) that relays to that same HTTP server
+(amass-mcp -relay), so they get its drawing and approval links and run
+journal, the token stays in the container, and no Node or Python package
+is installed on the host. Files are backed up before they are changed, entries are replaced in
 place so running this again updates them, and --remove takes them out.
 
 The bearer token is written into each client's configuration, because GUI
@@ -37,8 +39,10 @@ from typing import Callable, Optional
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = "18090"
 DEFAULT_NAMESPACE = "amass-ai-test"
-STDIO_BINARY = ["/bin/amass-mcp", "-config", "/.config/amass/config.yaml"]
 CONTAINER_PORT = "8090"
+# The stdio bridge relays to the HTTP server in the same container, with the
+# token the container already has.
+STDIO_BINARY = ["/bin/amass-mcp", "-relay", f"http://127.0.0.1:{CONTAINER_PORT}/mcp"]
 
 
 # ---------------------------------------------------------------------------
@@ -59,11 +63,10 @@ class Endpoint:
         return {"Authorization": "Bearer " + self.token}
 
     def stdio(self) -> tuple[str, list]:
-        if not self.operator:
-            return self.docker, ["exec", "-i", self.container, *STDIO_BINARY]
-        # A stdio operator keeps its own run journal, apart from the HTTP server's.
-        return self.docker, ["exec", "-i", "-e", "AMASS_MCP_RUN_JOURNAL=/data/enumerations-stdio.jsonl",
-                             self.container, *STDIO_BINARY, "-operator"]
+        args = ["exec", "-i", self.container, *STDIO_BINARY]
+        # An operator relays with the operator token; its runs go to the
+        # HTTP server's journal like any other client's.
+        return self.docker, args + ["-operator"] if self.operator else args
 
 
 def env_value(key: str, default: str = "") -> str:

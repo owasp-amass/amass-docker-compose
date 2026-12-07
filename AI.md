@@ -432,7 +432,7 @@ lens (`amass_exposure`, `amass_email`, `amass_attack_surface_overview`,
 | Client | `ai-connect.sh` name | How it connects |
 | --- | --- | --- |
 | Claude Code | `claude-code` | HTTP, through `claude mcp add` (user scope) |
-| Claude Desktop | `claude-desktop` | stdio bridge (`docker exec` into `mcp`) |
+| Claude Desktop | `claude-desktop` | stdio bridge (`docker exec` into `mcp`), relayed to the HTTP server |
 | Cursor | `cursor` | HTTP, `~/.cursor/mcp.json` |
 | VS Code, GitHub Copilot agent mode (also Insiders, VSCodium) | `vscode` | HTTP, user `mcp.json` |
 | Windsurf | `windsurf` | HTTP, `mcp_config.json` |
@@ -455,10 +455,18 @@ How it works:
   localhost, `http://127.0.0.1:18090/mcp`, with
   `Authorization: Bearer <contents of data/state/.mcp-token>`.
 - Clients that only start local commands get a stdio bridge,
-  `docker exec -i amass-ai-test-mcp-1 /bin/amass-mcp ...`, which runs
-  inside the already running `mcp` container. Nothing is installed on
-  the host, and Docker is named by its absolute path because desktop apps
-  start commands with a short `PATH`.
+  `docker exec -i amass-ai-test-mcp-1 /bin/amass-mcp -relay
+  http://127.0.0.1:8090/mcp`, which runs inside the already running `mcp`
+  container and relays to the HTTP server there. Claude Desktop is one:
+  its configuration file accepts only local commands, and its custom
+  connectors need an `https://` URL. Through the relay it gets the same
+  server as the HTTP clients: the `visualize` links to interactive 2D and
+  3D pages and downloads, the approval links, and one run journal. The
+  token stays in the container, out of the client's configuration.
+  Nothing is installed on the host, and Docker is named by its absolute
+  path because desktop apps start commands with a short `PATH`. After
+  updating, re-run `ai-connect.sh claude-desktop` and restart Claude
+  Desktop; `--check` tests the relay.
 - Each file is backed up (`<file>.amass-backup-<time>`) before it changes;
   other servers and settings are kept, and running the script again
   updates the entry instead of adding a second one. A JSON file with
@@ -517,8 +525,9 @@ ask in their own window. Others give you a one-time link to
 `http://127.0.0.1:18090/approve/...` showing the action, which happens
 only when you press Approve. Nothing is collected or written before that.
 Set `AMASS_MCP_REQUIRE_CONFIRMATION=true` in `.env` to refuse actions
-from clients that offer neither (stdio clients otherwise rely on their own
-tool-approval prompt).
+from clients that offer neither (otherwise such clients rely on their own
+tool-approval prompt). Stdio clients connected by `ai-connect.sh` relay to
+this server, so they get the approval links too.
 
 The operator token is `data/state/.mcp-operator-token`; `./scripts/up --llm`
 creates it. Runs are recorded in the Asset Database's journal (or

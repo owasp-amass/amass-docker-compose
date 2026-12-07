@@ -192,9 +192,13 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(reader.token, "r" * 48)
         self.assertEqual(operator.token, "o" * 48)
         self.assertNotIn("-operator", reader.stdio()[1])
+        # the stdio bridge relays to the HTTP server, with no token on its
+        # command line
+        self.assertIn("-relay", reader.stdio()[1])
+        self.assertNotIn("r" * 48, " ".join(reader.stdio()[1]))
         args = operator.stdio()[1]
         self.assertEqual(args[-1], "-operator")
-        self.assertIn("AMASS_MCP_RUN_JOURNAL=/data/enumerations-stdio.jsonl", args)
+        self.assertFalse(any("AMASS_MCP_RUN_JOURNAL" in a for a in args))
 
         path = self.home / ".cursor" / "mcp.json"
         path.parent.mkdir()
