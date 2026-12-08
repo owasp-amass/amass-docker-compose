@@ -284,9 +284,10 @@ docker compose run --rm lens group-vendors -org "Utica Products Inc."
 docker compose run --rm lens vendors -d owasp.org -max-assets 10000 -max-reads 100000 -investigation-timeout 20m
 
 # Organizations stored more than once, and legal identities that contradict
-# their organization's evidence; both are recorded as proposals
-docker compose run --rm lens duplicates
-docker compose run --rm lens identity
+# their organization's evidence; both are recorded as proposals. These are
+# amass db commands, whole-database checks, not lenses
+docker compose run --rm db duplicates
+docker compose run --rm db identity
 
 # Approve a merge or a correction; retract undoes either
 docker compose run --rm review approve -proposal dup-1a2b3c4d5e6f7a8b -reviewer you

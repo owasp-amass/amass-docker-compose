@@ -147,6 +147,24 @@ services:
       assetdb: {condition: service_healthy}
     entrypoint: ["/bin/amass", "review", "-config", "/.config/amass/config.yaml"]
 
+  # The amass db commands: whole-database checks that record what they find
+  # in the review journal as proposals (duplicates, person-duplicates,
+  # identity, person-named, org-named, import-journal, export-journal).
+  # Nothing is merged or changed without a review decision.
+  # Use: docker compose run --rm db duplicates
+  db:
+    <<: *ai-image
+    env_file: [./config/logs/syslog.env]
+    environment:
+      XDG_CONFIG_HOME: /data/.config
+      AMASS_REVIEW_JOURNAL: /data/review.jsonl
+    volumes:
+      - ./config:/.config/amass:ro
+      - ./data/state:/data:rw
+    depends_on:
+      assetdb: {condition: service_healthy}
+    entrypoint: ["/bin/amass", "db", "-config", "/.config/amass/config.yaml"]
+
   # Data source credentials kept encrypted in the Asset Database, where the
   # engine finds them. One-shot, like review; the value is read from stdin:
   #   docker compose run --rm -T secrets set Shodan apikey < key.txt
