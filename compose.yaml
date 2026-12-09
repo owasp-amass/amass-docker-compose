@@ -2,9 +2,9 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-# Single-file, isolated feature-branch Amass environment.
-# The default/release Compose deployment on main is unchanged.
-name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}
+# Single-file Amass environment: the Docker project, its containers and its
+# network are named amass (AMASS_NAMESPACE changes the name).
+name: ${AMASS_NAMESPACE:-amass}
 
 # AI services: use ./scripts/up for single-command startup.
 x-ai-image: &ai-image
@@ -122,6 +122,7 @@ services:
   # the catalog gains products. It can write only the data directory and
   # listens on no port, so mcp can keep data/ read-only.
   vuln-refresh:
+    container_name: ${AMASS_NAMESPACE:-amass}-vuln-refresh
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
@@ -183,6 +184,7 @@ services:
 
   # Always-on classifier, fully independent of Ollama/Anthropic/etc.
   classifier:
+    container_name: ${AMASS_NAMESPACE:-amass}-classifier
     <<: *ai-image
     environment:
       AMASS_CLASSIFIER_MODEL: /models/classifier.json
@@ -216,6 +218,7 @@ services:
   # Actual inference probe; reports unhealthy until the selected MODEL has
   # answered a request. Health polling only checks a cached readiness status.
   provider-health:
+    container_name: ${AMASS_NAMESPACE:-amass}-provider-health
     <<: *ai-image
     environment:
       <<: *ai-provider-env
@@ -234,6 +237,7 @@ services:
   # (each approved by the user), reviews proposals and stores data source
   # keys entered on one-time local pages.
   mcp:
+    container_name: ${AMASS_NAMESPACE:-amass}-mcp
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
@@ -302,6 +306,7 @@ services:
   # model, with the Amass MCP server connected in operator mode. Start it
   # with: ./scripts/up --llm --chat
   open-webui:
+    container_name: ${AMASS_NAMESPACE:-amass}-open-webui
     profiles: [ai-chat]
     image: ${AMASS_CHAT_IMAGE:-ghcr.io/open-webui/open-webui:v0.9.5}
     networks: [amass]
@@ -332,6 +337,7 @@ services:
 
   # Auto-selected by ./scripts/up for the local Ollama provider.
   ollama:
+    container_name: ${AMASS_NAMESPACE:-amass}-ollama
     profiles: [ai-local]
     image: ${AMASS_OLLAMA_IMAGE:-ollama/ollama:0.40.15}
     networks: [amass]
@@ -400,7 +406,7 @@ services:
 
   engine:
     image: ${AMASS_IMAGE:-amass-ai:dev}
-    container_name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}-engine
+    container_name: ${AMASS_NAMESPACE:-amass}-engine
     working_dir: /.config/amass
     networks:
       - amass
@@ -476,7 +482,7 @@ services:
   assetdb:
     build: https://github.com/owasp-amass/asset-db.git#feature/ai-investigation-inference
     shm_size: '4gb'
-    container_name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}-assetdb
+    container_name: ${AMASS_NAMESPACE:-amass}-assetdb
     networks:
       - amass
     volumes:
@@ -503,7 +509,7 @@ services:
 
   neo4j:
     image: neo4j:latest
-    container_name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}-neo4j
+    container_name: ${AMASS_NAMESPACE:-amass}-neo4j
     networks:
       - amass
     volumes:
@@ -528,7 +534,7 @@ services:
 
   postal:
     build: https://github.com/owasp-amass/libpostal-rest-api.git#main
-    container_name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}-postal
+    container_name: ${AMASS_NAMESPACE:-amass}-postal
     networks:
       - amass
     environment:
@@ -558,7 +564,7 @@ services:
 
   syslog:
     image: lscr.io/linuxserver/syslog-ng:latest
-    container_name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}-syslog
+    container_name: ${AMASS_NAMESPACE:-amass}-syslog
     networks:
       - amass
     environment:
@@ -582,4 +588,4 @@ services:
 networks:
   amass:
     driver: bridge
-    name: ${AMASS_TEST_NAMESPACE:-amass-ai-test}-net
+    name: ${AMASS_NAMESPACE:-amass}-net

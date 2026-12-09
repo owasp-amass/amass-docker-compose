@@ -38,7 +38,7 @@ from typing import Callable, Optional
 
 REPO = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = "18090"
-DEFAULT_NAMESPACE = "amass-ai-test"
+DEFAULT_NAMESPACE = "amass"
 CONTAINER_PORT = "8090"
 # The stdio bridge relays to the HTTP server in the same container, with the
 # token the container already has.
@@ -106,11 +106,12 @@ def find_container(docker: str, namespace: str) -> str:
                     return r.stdout.strip().lstrip("/")
         except (OSError, subprocess.SubprocessError):
             pass
-    return f"{namespace}-mcp-1"
+    return f"{namespace}-mcp"
 
 
 def build_endpoint(name: str, operator: bool = False) -> Endpoint:
-    namespace = env_value("AMASS_TEST_NAMESPACE", DEFAULT_NAMESPACE)
+    # the same setting compose.yaml names the project by
+    namespace = env_value("AMASS_NAMESPACE", DEFAULT_NAMESPACE)
     port = env_value("AMASS_MCP_PORT", DEFAULT_PORT)
     # GUI clients start commands with a short PATH, so the bridge names
     # Docker by its absolute path.

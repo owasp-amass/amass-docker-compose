@@ -3,7 +3,7 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-"""Non-destructive validation of the isolated, fully configured AI Compose stack."""
+"""Non-destructive validation of the fully configured AI Compose stack."""
 import json
 import subprocess
 import sys
@@ -42,12 +42,16 @@ def main():
                 "postal", "syslog", "ai", "lens", "review", "db", "secrets", "mcp", "mcp-stdio",
                 "classifier", "classifier-train", "provider-health", "ollama", "ollama-pull", "open-webui"}
     assert not (required - set(services)), "Missing services: " + repr(sorted(required - set(services)))
+    # ai-connect.py finds the MCP container and the network by these names
     project = configuration.get("name", "")
-    assert project and project != "amass", "Test project name collides with existing environment"
+    assert project, "The Compose project is not named"
     network = configuration.get("networks", {}).get("amass", {}).get("name")
-    assert network and network != "amass-net", "Test network collides with existing environment"
-    for svc in ("engine", "assetdb", "postal", "syslog", "neo4j"):
-        assert services[svc].get("container_name", "").startswith(project + "-"), svc
+    assert network == project + "-net", f"The network is {network!r}, want {project + '-net'!r}"
+    # the long-running services have one container each, named without the
+    # replica number Compose would add (ai-connect.py names amass-mcp)
+    for svc in ("engine", "assetdb", "postal", "syslog", "neo4j", "mcp", "classifier", "provider-health",
+                "vuln-refresh", "ollama", "open-webui"):
+        assert services[svc].get("container_name") == f"{project}-{svc}", svc
 
     image = services["ai"].get("image", "")
     assert image and image != "owaspamass/amass:latest", "AI feature image not configured"

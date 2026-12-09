@@ -26,7 +26,7 @@ TOKEN = "t" * 48
 
 def endpoint():
     return ac.Endpoint(name="amass", url="http://127.0.0.1:18090/mcp", token=TOKEN, docker="/usr/bin/docker",
-                       container="amass-ai-test-mcp-1", network="amass-ai-test-net")
+                       container="amass-mcp", network="amass-net")
 
 
 class ConnectTest(unittest.TestCase):
@@ -78,7 +78,7 @@ class ConnectTest(unittest.TestCase):
                 for k, v in fields.items():
                     self.assertEqual(entry[k], v)
                 if "command" in entry:
-                    self.assertEqual(entry["args"][:3], ["exec", "-i", "amass-ai-test-mcp-1"])
+                    self.assertEqual(entry["args"][:3], ["exec", "-i", "amass-mcp"])
                 else:
                     self.assertEqual(entry["headers"], {"Authorization": "Bearer " + TOKEN})
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600, "a new file holds the token")
@@ -171,7 +171,7 @@ class ConnectTest(unittest.TestCase):
                 r = self.connect(cid)[0]
                 self.assertTrue(r.message)
         self.assertIn("streamable_http", self.connect("goose")[0].message)
-        self.assertIn("docker network connect amass-ai-test-net", self.connect("open-webui")[0].message)
+        self.assertIn("docker network connect amass-net", self.connect("open-webui")[0].message)
 
     def test_detection_and_status(self):
         ep = endpoint()

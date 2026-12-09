@@ -40,8 +40,8 @@ adds model inference, the MCP server and (with `--chat`) a chat UI. `--local`
 builds from a sibling checkout and `--branch NAME` from another branch; the
 Windows wrappers and every flag are documented in [AI.md](AI.md).
 
-**This branch uses isolated test resources by default:** Docker project
-`amass-ai-test`, PostgreSQL on localhost port `55433`, MCP on localhost
+**This branch uses its own resources by default:** Docker project
+`amass`, PostgreSQL on localhost port `55433`, MCP on localhost
 port `18090`, and separate data directories. Do not reuse production
 database volumes or assume the default-branch published images are in use.
 

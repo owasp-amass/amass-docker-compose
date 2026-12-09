@@ -5,11 +5,11 @@ file: `compose.yaml`**. It contains the original Amass subcommand services,
 the `ai` subcommand, the independent classifier, the MCP HTTP server,
 provider readiness checks, and optional Ollama.
 
-**Important:** This is a disposable **feature-branch test deployment**.
-The standard/release deployment on `main` is unchanged. The feature Compose
-file retains the test project name `amass-ai-test`, the network
-`amass-ai-test-net`, the existing test bind-mount paths, and loopback
-PostgreSQL and MCP ports. It reuses your existing test database and models.
+The Docker project is named `amass`: its containers are `amass-engine`,
+`amass-assetdb`, `amass-mcp` and so on, and its network is `amass-net`
+(`AMASS_NAMESPACE` in `.env` changes the name). PostgreSQL and MCP are
+published on loopback ports, and the data stays in the bind-mounted
+directories, so renaming the project keeps your database and models.
 
 ## Start and stop
 
@@ -456,7 +456,7 @@ How it works:
   localhost, `http://127.0.0.1:18090/mcp`, with
   `Authorization: Bearer <contents of data/state/.mcp-token>`.
 - Clients that only start local commands get a stdio bridge,
-  `docker exec -i amass-ai-test-mcp-1 /bin/amass-mcp -relay
+  `docker exec -i amass-mcp /bin/amass-mcp -relay
   http://127.0.0.1:8090/mcp`, which runs inside the already running `mcp`
   container and relays to the HTTP server there. Claude Desktop is one:
   its configuration file accepts only local commands, and its custom
@@ -629,7 +629,7 @@ container holds the project's network rather than force-disconnecting
 it or deleting storage:
 
 ```bash
-docker ps -a --filter network=amass-ai-test-net \
+docker ps -a --filter network=amass-net \
   --format 'table {{.Names}}\\t{{.Status}}'
 ```
 
