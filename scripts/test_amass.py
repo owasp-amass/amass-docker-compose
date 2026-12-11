@@ -138,11 +138,11 @@ class Install(unittest.TestCase):
         self.assertTrue(text.endswith("alias ll='ls -l'\n"))
         self.assertEqual(text.count(amass.BEGIN), 1)
         # and a block between the markers is replaced in place too
-        rc.write_text("a\n" + amass.BEGIN + "\nold\n" + amass.END + "\nb\n")
+        rc.write_text("a\n" + amass.BEGIN + "\nSTALE-COMPLETION-LINE\n" + amass.END + "\nb\n")
         amass.install("zsh", self.home, "SCRIPT")
         text = rc.read_text()
         self.assertTrue(text.startswith("a\n" + amass.BEGIN) and text.endswith(amass.END + "\nb\n"))
-        self.assertNotIn("old", text)
+        self.assertNotIn("STALE-COMPLETION-LINE", text)
 
     def test_no_powershell_says_what_to_add(self):
         with self.assertRaises(SystemExit) as caught:
