@@ -113,13 +113,36 @@ class Install(unittest.TestCase):
                 self.assertIn("already loads it", again[-1])
         zshrc = (self.home / ".zshrc").read_text()
         self.assertTrue(zshrc.startswith("export EDITOR=vi\n"))
-        self.assertEqual(zshrc.count(amass.MARKER), 1)
+        self.assertEqual(zshrc.count(amass.BEGIN), 1)
+        self.assertEqual(zshrc.count(amass.END), 1)
         self.assertIn(str(amass.BIN), zshrc)
         self.assertIn("compinit", zshrc)
         self.assertIn(". \"", (self.home / ".bashrc").read_text())
         self.assertIn("Test-Path", profile.read_text())
         self.assertEqual((self.home / ".config" / "fish" / "completions" / "amass.fish").read_text(), "SCRIPT fish")
         self.assertIn("fish_add_path", (self.home / ".config" / "fish" / "conf.d" / "amass.fish").read_text())
+
+    def test_replaces_the_block_another_install_wrote(self):
+        # the earlier single-line block amass's own install wrote, between the
+        # user's own lines
+        rc = self.home / ".zshrc"
+        rc.write_text("export EDITOR=vi\n\n# amass shell completion\n"
+                      "(( $+functions[compdef] )) || { autoload -Uz compinit && compinit }; "
+                      "command -v amass >/dev/null && source <(amass completion zsh)\nalias ll='ls -l'\n")
+        out = amass.install("zsh", self.home, "SCRIPT")
+        self.assertIn("Updated", out[-1])
+        text = rc.read_text()
+        self.assertNotIn("source <(amass completion zsh)", text)
+        self.assertIn(str(amass.BIN), text)
+        self.assertTrue(text.startswith("export EDITOR=vi\n"))
+        self.assertTrue(text.endswith("alias ll='ls -l'\n"))
+        self.assertEqual(text.count(amass.BEGIN), 1)
+        # and a block between the markers is replaced in place too
+        rc.write_text("a\n" + amass.BEGIN + "\nold\n" + amass.END + "\nb\n")
+        amass.install("zsh", self.home, "SCRIPT")
+        text = rc.read_text()
+        self.assertTrue(text.startswith("a\n" + amass.BEGIN) and text.endswith(amass.END + "\nb\n"))
+        self.assertNotIn("old", text)
 
     def test_no_powershell_says_what_to_add(self):
         with self.assertRaises(SystemExit) as caught:

@@ -36,7 +36,12 @@ TOOL_SERVICE = "lens"
 # running container answers far faster than a new one.
 COMPLETION_SERVICES = ["mcp", "engine"]
 SHELLS = ["bash", "zsh", "fish", "powershell"]
-MARKER = "# amass shell completion"
+# The block install writes in a profile, between these lines; amass's own
+# completion install writes the same block, so whichever runs last replaces
+# it. LEGACY began the earlier, single-line block.
+BEGIN = "# >>> amass shell completion >>>"
+END = "# <<< amass shell completion <<<"
+LEGACY = "# amass shell completion"
 
 
 def compose(*args: str, capture: bool = False) -> subprocess.CompletedProcess:
@@ -101,18 +106,40 @@ def default_shell() -> str:
     return shell
 
 
-def append_once(path: Path, lines: list[str]) -> bool:
-    """Add lines after the marker to a profile, unless the marker is there."""
+def write_block(path: Path, lines: list[str]) -> str:
+    """Put the completion's block in a profile, in place of the one there
+    (written by this or by amass's own completion install) or at its end.
+    Returns "added", "updated" or "unchanged"."""
     text = path.read_text(encoding="utf-8") if path.exists() else ""
-    if MARKER in text:
-        return False
+    block = BEGIN + "\n" + "\n".join(lines) + "\n" + END + "\n"
+    rows = text.splitlines(keepends=True)
+    start = end = None
+    for i, row in enumerate(rows):
+        if row.strip() == BEGIN and start is None:
+            start = i
+        elif row.strip() == END and start is not None:
+            end = i + 1
+            break
+        elif row.strip() == LEGACY and start is None:
+            # the earlier block: the marker and the lines after it that load
+            # the completion
+            start, end = i, i + 1
+            while end < len(rows) and ("amass" in rows[end] or "compinit" in rows[end]):
+                end += 1
+            break
+    if start is not None and end is not None:
+        if "".join(rows[start:end]) == block:
+            return "unchanged"
+        rows[start:end] = [block]
+        status = "updated"
+    else:
+        if text and not text.endswith("\n"):
+            rows.append("\n")
+        rows.append(("\n" if text else "") + block)
+        status = "added"
     path.parent.mkdir(parents=True, exist_ok=True)
-    block = "\n" + MARKER + "\n" + "\n".join(lines) + "\n"
-    if text and not text.endswith("\n"):
-        block = "\n" + block
-    with path.open("a", encoding="utf-8") as f:
-        f.write(block)
-    return True
+    path.write_text("".join(rows), encoding="utf-8")
+    return status
 
 
 def powershell_profiles() -> list[str]:
@@ -159,7 +186,7 @@ def install(shell: str, home: Path, script: str, profiles=powershell_profiles) -
         if not on_path:
             conf = home / ".config" / "fish" / "conf.d" / "amass.fish"
             conf.parent.mkdir(parents=True, exist_ok=True)
-            conf.write_text(f"{MARKER}\nfish_add_path --path '{bin_dir}'\n", encoding="utf-8")
+            conf.write_text(f"{BEGIN}\nfish_add_path --path '{bin_dir}'\n{END}\n", encoding="utf-8")
             done.append(f"Put {bin_dir} on PATH in {conf}.")
         return done
 
@@ -175,11 +202,12 @@ def install(shell: str, home: Path, script: str, profiles=powershell_profiles) -
         if shell == "zsh":
             lines.append("(( $+functions[compdef] )) || { autoload -Uz compinit && compinit }")
         lines.append(f'[ -f "{saved_path}" ] && . "{saved_path}"')
-        if append_once(rc, lines):
-            done.append(f"Added the completion and {bin_dir} on PATH to {rc}; open a new {shell}, "
-                        f"or run: source {rc}")
-        else:
+        status = write_block(rc, lines)
+        if status == "unchanged":
             done.append(f"{rc} already loads it.")
+        else:
+            done.append(f"{status.capitalize()} the completion and {bin_dir} on PATH in {rc}; open a new "
+                        f"{shell}, or run: source {rc}")
         return done
 
     if shell == "powershell":
@@ -192,11 +220,12 @@ def install(shell: str, home: Path, script: str, profiles=powershell_profiles) -
                  f"{{ $env:Path = '{bin_dir}' + [IO.Path]::PathSeparator + $env:Path }}",
                  f"if (Test-Path '{saved}') {{ . '{saved}' }}"]
         for profile in found:
-            if append_once(Path(profile), lines):
-                done.append(f"Added the completion and {bin_dir} on PATH to {profile}; open a new PowerShell, "
-                            "or run: . $PROFILE")
-            else:
+            status = write_block(Path(profile), lines)
+            if status == "unchanged":
                 done.append(f"{profile} already loads it.")
+            else:
+                done.append(f"{status.capitalize()} the completion and {bin_dir} on PATH in {profile}; open a "
+                            "new PowerShell, or run: . $PROFILE")
         return done
     raise SystemExit(f"no completion for the {shell!r} shell; name one of {', '.join(SHELLS)}")
 
