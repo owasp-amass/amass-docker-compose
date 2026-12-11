@@ -56,7 +56,12 @@ def run_service(service: str, args: list[str]) -> int:
 
 
 def run_amass(args: list[str], capture: bool = False) -> subprocess.CompletedProcess:
-    return compose("run", "--rm", "--no-deps", "-T", "--entrypoint", "/bin/amass", TOOL_SERVICE, *args,
+    # a terminal for the container when the user is at one, so amass draws
+    # its colours (the logo, its messages); none when its output is read
+    # here (completion) or goes to a pipe
+    interactive = not capture and sys.stdin.isatty() and sys.stdout.isatty()
+    tty = [] if interactive else ["-T"]
+    return compose("run", "--rm", "--no-deps", *tty, "--entrypoint", "/bin/amass", TOOL_SERVICE, *args,
                    capture=capture)
 
 

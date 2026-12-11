@@ -51,9 +51,18 @@ class Wrapper(unittest.TestCase):
         self.assertIn("-T", self.calls[-1])
 
     def test_amass_itself_answers_the_rest(self):
-        amass.main(["-version"])
+        with mock.patch.object(sys.stdin, "isatty", return_value=False):
+            amass.main(["-version"])
         self.assertEqual(self.calls[-1][-3:], ["/bin/amass", "lens", "-version"])
         self.assertIn("--no-deps", self.calls[-1])
+        self.assertIn("-T", self.calls[-1])
+
+    def test_a_terminal_keeps_the_colours(self):
+        # at a terminal the container gets one too, so amass draws its colours
+        with mock.patch.object(sys.stdin, "isatty", return_value=True), \
+                mock.patch.object(sys.stdout, "isatty", return_value=True):
+            amass.main(["-h"])
+        self.assertNotIn("-T", self.calls[-1])
 
     def test_engine_is_left_to_the_stack(self):
         with mock.patch("sys.stderr", new=io.StringIO()):
