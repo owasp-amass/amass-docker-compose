@@ -1,0 +1,24 @@
+#!/bin/sh
+# Copyright © by Jeff Foley 2017-2026. All rights reserved.
+# Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
+# SPDX-License-Identifier: Apache-2.0
+
+# amass (Linux and macOS): runs the Amass command line in this Compose
+# project's services; the logic is cross-platform Python in
+# scripts/amass.py. Works when linked from elsewhere on PATH.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+dir=$(cd "$(dirname "$self")/.." && pwd)
+if command -v python3 >/dev/null 2>&1; then
+  exec python3 "$dir/scripts/amass.py" "$@"
+elif command -v python >/dev/null 2>&1; then
+  exec python "$dir/scripts/amass.py" "$@"
+fi
+echo "amass: python3 (or python) is required on PATH" >&2
+exit 1

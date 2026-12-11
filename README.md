@@ -86,6 +86,27 @@ assistants over MCP and test-stack checks.
 * Config files in the local repo are automatically mapped to where components expect to find them in the Docker environment.
 * Interact with the framework using the client program: `docker compose run --rm subs -names -d owasp.org`
 
+### The `amass` Command and Tab Completion
+
+The `bin` directory holds an `amass` command that runs the Amass command line
+in these Compose services, from any directory: `amass lens attack-paths -d
+owasp.org` runs `docker compose run --rm lens attack-paths -d owasp.org` here.
+It works on Linux, macOS and Windows (it needs Python, as `scripts/up` does).
+
+Set it up once, from this directory:
+
+* Linux and macOS: `./bin/amass completion install`
+* Windows: `bin\amass.cmd completion install`
+
+That puts `bin` on your PATH and sets up Tab completion in your shell (bash,
+zsh, fish or PowerShell; name one to choose: `completion install zsh`). Open a
+new terminal, then press Tab after `amass` to complete subcommands, commands
+and flags, each shown with its help. Completion asks a running container
+(the `mcp` or `engine` service) when there is one, which is quick, or starts a
+short-lived one. On Windows, PowerShell loads the completion from your profile
+only when its execution policy allows scripts:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
 ### Update Process for the Compose Environment
 
 1. Make the local repo your current working directory: `cd amass-docker-compose`
