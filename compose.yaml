@@ -115,6 +115,9 @@ services:
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
       AMASS_VULN_DATA: /amass-data/vulnerabilities.json
+      # Opens the token or key of a system records are sent to (-to), kept
+      # in the export credential set: secrets set -set export Splunk apikey.
+      AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
       - ./config:/.config/amass:ro
       - ./data/state:/data:rw
