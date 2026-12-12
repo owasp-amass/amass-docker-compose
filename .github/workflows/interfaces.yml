@@ -1,0 +1,37 @@
+name: interfaces
+
+# The Compose guides name only amass commands, flags and MCP tools that exist:
+# the pages are checked against the amass repository's own records of its
+# command line and its MCP tools (its internal/docscheck test), on the
+# branch of the same name.
+on:
+  push:
+    branches:
+      - feature/**
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    name: Commands, flags and tools named exist
+    runs-on: ubuntu-latest
+    steps:
+      -
+        name: checkout
+        uses: actions/checkout@v7
+      -
+        name: fetch amass on the same branch
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" https://github.com/owasp-amass/amass.git "$RUNNER_TEMP/amass"
+      -
+        name: setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ runner.temp }}/amass/go.mod
+          cache-dependency-path: ${{ runner.temp }}/amass/go.sum
+      -
+        name: check the pages
+        working-directory: ${{ runner.temp }}/amass
+        env:
+          AMASS_DOCS_DIRS: ${{ github.workspace }}
+        run: go test ./internal/docscheck
