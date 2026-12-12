@@ -303,8 +303,8 @@ contradicted identities in the journal, and with `AMASS_ATTRIBUTION=auto`
 merges the proposed duplicates once no enumeration is still running.
 Identity corrections always wait for a person. Details are in
 [Lenses and review](https://github.com/owasp-amass/amass/blob/feature/ai-investigation-inference/docs/LENSES.md).
-The older `docker compose run --rm ai proposals` style still works and
-prints the new command.
+The older `docker compose run --rm ai proposals` style no longer runs: use
+`docker compose run --rm review proposals`.
 
 ## Vulnerable software and lookalike domains
 
