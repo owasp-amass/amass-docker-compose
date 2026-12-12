@@ -211,9 +211,9 @@ wait in the review journal, `data/state/review.jsonl`.
 docker compose run --rm review proposals
 
 # Review a proposal, or undo one written automatically
-docker compose run --rm review approve -proposal own-1a2b3c4d5e6f7a8b -reviewer you
-docker compose run --rm review reject -proposal own-1a2b3c4d5e6f7a8b -reviewer you
-docker compose run --rm review retract -proposal own-1a2b3c4d5e6f7a8b -reviewer you
+docker compose run --rm review approve own-1a2b3c4d5e6f7a8b -reviewer you
+docker compose run --rm review reject own-1a2b3c4d5e6f7a8b -reviewer you
+docker compose run --rm review retract own-1a2b3c4d5e6f7a8b -reviewer you
 
 # Ask the model for a cited recommendation on each waiting proposal;
 # advice is shown by "proposals" and never decides anything itself
@@ -290,12 +290,12 @@ docker compose run --rm db dup-orgs
 docker compose run --rm db identity
 
 # Approve a merge or a correction; retract undoes either
-docker compose run --rm review approve -proposal dup-1a2b3c4d5e6f7a8b -reviewer you
-docker compose run --rm review retract -proposal dup-1a2b3c4d5e6f7a8b -reviewer you
+docker compose run --rm review approve dup-1a2b3c4d5e6f7a8b -reviewer you
+docker compose run --rm review retract dup-1a2b3c4d5e6f7a8b -reviewer you
 
 # Why each signal counts
 docker compose run --rm review signals
-docker compose run --rm review duplicate-signals
+docker compose run --rm review signals duplicates
 ```
 
 When enumerations finish, the engine records duplicate organizations and
