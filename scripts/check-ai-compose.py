@@ -39,7 +39,7 @@ def main():
     configuration = json.loads(result.stdout)
     services = configuration.get("services", {})
     required = {"enum", "assoc", "engine", "assetdb",
-                "postal", "syslog", "ai", "lens", "review", "db", "secrets", "mcp", "mcp-stdio",
+                "postal", "syslog", "ai", "lens", "review", "db", "export", "secrets", "mcp", "mcp-stdio",
                 "classifier", "classifier-train", "provider-health", "ollama", "ollama-pull", "open-webui"}
     assert not (required - set(services)), "Missing services: " + repr(sorted(required - set(services)))
     # ai-connect.py finds the MCP container and the network by these names
@@ -56,7 +56,7 @@ def main():
     image = services["ai"].get("image", "")
     assert image and image != "owaspamass/amass:latest", "AI feature image not configured"
     for svc in ("enum", "assoc", "engine",
-                "ai", "lens", "review", "db", "secrets", "mcp", "mcp-stdio", "classifier", "classifier-train",
+                "ai", "lens", "review", "db", "export", "secrets", "mcp", "mcp-stdio", "classifier", "classifier-train",
                 "provider-health"):
         assert services[svc].get("image") == image, f"{svc} uses mismatched Amass image"
     # the engine refuses other containers without credentials, so it and its
@@ -65,7 +65,8 @@ def main():
         env = services[svc].get("environment", {})
         assert "AMASS_ENGINE_USER" in env and "AMASS_ENGINE_PASSWORD" in env, \
             f"{svc} lacks the engine API credentials"
-    for svc, cmd in (("lens", "lens"), ("review", "review"), ("db", "db"), ("secrets", "secrets")):
+    for svc, cmd in (("lens", "lens"), ("review", "review"), ("db", "db"), ("export", "export"),
+                     ("secrets", "secrets")):
         assert services[svc].get("entrypoint", [])[:2] == ["/bin/amass", cmd], f"{svc} must run amass {cmd}"
 
     dbports = services["assetdb"].get("ports", [])

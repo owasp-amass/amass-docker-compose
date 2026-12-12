@@ -105,6 +105,24 @@ services:
       assetdb: {condition: service_healthy}
     entrypoint: ["/bin/amass", "lens", "-config", "/.config/amass/config.yaml"]
 
+  # Writes what was found as records other systems read (a SIEM): JSON Lines
+  # or CSV on standard output. It reads only.
+  # Use: docker compose run --rm export findings -d owasp.org > findings.jsonl
+  export:
+    <<: *ai-image
+    env_file: [./config/logs/syslog.env]
+    environment:
+      XDG_CONFIG_HOME: /data/.config
+      AMASS_REVIEW_JOURNAL: /data/review.jsonl
+      AMASS_VULN_DATA: /amass-data/vulnerabilities.json
+    volumes:
+      - ./config:/.config/amass:ro
+      - ./data/state:/data:rw
+      - ./data:/amass-data:ro
+    depends_on:
+      assetdb: {condition: service_healthy}
+    entrypoint: ["/bin/amass", "export", "-config", "/.config/amass/config.yaml"]
+
   # Fetches or refreshes data/vulnerabilities.json (NVD CVEs and CISA KEV) by
   # hand; mcp also refreshes it daily. Use: docker compose run --rm vuln-update
   vuln-update:
