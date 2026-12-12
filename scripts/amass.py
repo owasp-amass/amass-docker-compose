@@ -4,8 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """amass: the Amass command line, run in this Compose project's services.
 
-Type `amass lens attack-paths -d example.com` from any directory and it runs
-`docker compose run --rm lens attack-paths -d example.com` here. Commands and
+Type `amass lens attack -d example.com` from any directory and it runs
+`docker compose run --rm lens attack -d example.com` here. Commands and
 flags complete with Tab once `amass completion install` has set up the shell
 (bash, zsh, fish or PowerShell), on Linux, macOS and Windows.
 

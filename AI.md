@@ -264,7 +264,7 @@ docker compose run --rm lens changes -d owasp.org -since 2026-11-01
 
 # Posture: certificates, domain registrations, mail security, what is
 # exposed, reliance on single providers, data gaps and geography
-docker compose run --rm lens certificates -d owasp.org
+docker compose run --rm lens certs -d owasp.org
 docker compose run --rm lens domains -d owasp.org
 docker compose run --rm lens email -d owasp.org
 docker compose run --rm lens exposure -d owasp.org
@@ -277,16 +277,16 @@ docker compose run --rm lens compare -d owasp.org -with utica.edu
 
 # An organization's corporate group (parent, subsidiaries and units), and
 # the vendors used across the whole group
-docker compose run --rm lens org-group -d uticaproducts.com
+docker compose run --rm lens group -d uticaproducts.com
 docker compose run --rm lens group-vendors -org "Utica Products Inc."
 
 # Large institutions can reach the per-run limits; raise them for one run
-docker compose run --rm lens vendors -d owasp.org -max-assets 10000 -max-reads 100000 -investigation-timeout 20m
+docker compose run --rm lens vendors -d owasp.org -max-assets 10000 -max-reads 100000 -timeout 20m
 
 # Organizations stored more than once, and legal identities that contradict
 # their organization's evidence; both are recorded as proposals. These are
 # amass db commands, whole-database checks, not lenses
-docker compose run --rm db duplicates
+docker compose run --rm db dup-orgs
 docker compose run --rm db identity
 
 # Approve a merge or a correction; retract undoes either
@@ -308,7 +308,7 @@ prints the new command.
 
 ## Vulnerable software and lookalike domains
 
-The `vulnerable` lens checks identified software versions against NVD's CVE
+The `vulns` lens checks identified software versions against NVD's CVE
 data and CISA's Known Exploited Vulnerabilities catalog, kept in
 `data/vulnerabilities.json`. The `vuln-refresh` service, which `./scripts/up`
 starts, fetches it and refreshes it once a day; to fetch it
@@ -316,7 +316,7 @@ by hand:
 
 ```bash
 docker compose run --rm vuln-update
-docker compose run --rm lens vulnerable -d example.com
+docker compose run --rm lens vulns -d example.com
 ```
 
 The first fetch takes a few minutes at NVD's rate limit for requests without

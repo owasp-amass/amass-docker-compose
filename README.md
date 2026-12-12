@@ -89,8 +89,8 @@ assistants over MCP and test-stack checks.
 ### The `amass` Command and Tab Completion
 
 The `bin` directory holds an `amass` command that runs the Amass command line
-in these Compose services, from any directory: `amass lens attack-paths -d
-owasp.org` runs `docker compose run --rm lens attack-paths -d owasp.org` here.
+in these Compose services, from any directory: `amass lens attack -d
+owasp.org` runs `docker compose run --rm lens attack -d owasp.org` here.
 It works on Linux, macOS and Windows (it needs Python, as `scripts/up` does).
 
 Set it up once, from this directory:

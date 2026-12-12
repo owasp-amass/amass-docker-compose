@@ -41,8 +41,8 @@ class Wrapper(unittest.TestCase):
 
     def test_subcommands_run_their_service(self):
         with mock.patch.object(sys.stdin, "isatty", return_value=True):
-            amass.main(["lens", "attack-paths", "-d", "example.com"])
-        self.assertEqual(self.calls[-1], ["docker", "compose", "run", "--rm", "lens", "attack-paths", "-d",
+            amass.main(["lens", "attack", "-d", "example.com"])
+        self.assertEqual(self.calls[-1], ["docker", "compose", "run", "--rm", "lens", "attack", "-d",
                                           "example.com"])
 
     def test_piped_input_reaches_the_container(self):

@@ -149,10 +149,10 @@ services:
     entrypoint: ["/bin/amass", "review", "-config", "/.config/amass/config.yaml"]
 
   # The amass db commands: whole-database checks that record what they find
-  # in the review journal as proposals (duplicates, person-duplicates,
-  # identity, person-named, org-named, import-journal, export-journal).
+  # in the review journal as proposals (dup-orgs, dup-people,
+  # identity, orgs-as-people, people-as-orgs, import-journal, export-journal).
   # Nothing is merged or changed without a review decision.
-  # Use: docker compose run --rm db duplicates
+  # Use: docker compose run --rm db dup-orgs
   db:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
