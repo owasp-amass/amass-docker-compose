@@ -6,7 +6,7 @@
 # "amass-src" build context, set by compose.local-src.yaml) so changes can be
 # tested before they are pushed. Asset Database is still cloned at the
 # resolved feature-branch commit, exactly as in Dockerfile.ai.
-FROM golang:1.27.3-alpine AS build
+FROM golang:1.27.5-alpine AS build
 RUN apk --no-cache add git ca-certificates
 ARG ASSETDB_REF=feature/ai-investigation-inference
 ARG ASSETDB_SHA

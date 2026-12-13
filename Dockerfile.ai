@@ -4,7 +4,7 @@
 
 # Development-only image builds the MATCHING Amass and Asset Database
 # feature branches. This never modifies published owaspamass/amass:latest.
-FROM golang:1.27.3-alpine AS build
+FROM golang:1.27.5-alpine AS build
 RUN apk --no-cache add git ca-certificates
 ARG AMASS_REF=feature/ai-investigation-inference
 ARG ASSETDB_REF=feature/ai-investigation-inference
