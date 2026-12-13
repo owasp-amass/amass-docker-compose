@@ -85,6 +85,7 @@ assistants over MCP and test-stack checks.
 * The `assetdb` is a [PostgreSQL](https://github.com/postgres/postgres) database reachable from your localhost on port 55432.
 * Config files in the local repo are automatically mapped to where components expect to find them in the Docker environment.
 * Interact with the framework using the client program: `docker compose run --rm subs -names -d owasp.org`
+* Open the graph explorer at a domain, an organization or any stored asset: `docker compose run --rm viz -d owasp.org` prints a link to open in your browser.
 
 ### The `amass` Command and Tab Completion
 

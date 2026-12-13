@@ -28,7 +28,7 @@ BIN = ROOT / "bin"
 # The subcommands that have a Compose service of their own, run with that
 # service's configuration, volumes and network.
 SERVICES = {"ai": "ai", "lens": "lens", "review": "review", "db": "db", "export": "export", "secrets": "secrets",
-            "vuln-update": "vuln-update", "enum": "enum", "assoc": "assoc"}
+            "vuln-update": "vuln-update", "enum": "enum", "assoc": "assoc", "viz": "viz"}
 # What runs amass itself (its usage, version and completion) uses this
 # service's image, without starting the database.
 TOOL_SERVICE = "lens"
