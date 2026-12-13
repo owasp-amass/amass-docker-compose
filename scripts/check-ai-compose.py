@@ -15,7 +15,7 @@ def main():
     for path in FILES:
         cmd += ["-f", path]
     cmd += ["--profile", "ai-stdio", "--profile", "ai-local", "--profile", "ai-train", "--profile", "ai-chat",
-            "config", "--format", "json"]
+            "--profile", "files", "config", "--format", "json"]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
     except FileNotFoundError:
@@ -25,7 +25,7 @@ def main():
     # The combined-profile config can be valid while a real command fails:
     # e.g., `--profile ai-tools build ai` if its dependencies are confined
     # to an inactive profile. Validate each exact startup profile separately.
-    for selected_profile in ("ai-train", "ai-local", "ai-stdio", "ai-chat"):
+    for selected_profile in ("ai-train", "ai-local", "ai-stdio", "ai-chat", "files"):
         profile_cmd = ["docker", "compose"]
         for name in FILES:
             profile_cmd += ["-f", name]
@@ -39,8 +39,9 @@ def main():
     configuration = json.loads(result.stdout)
     services = configuration.get("services", {})
     required = {"enum", "assoc", "engine", "assetdb",
-                "postal", "syslog", "ai", "lens", "review", "db", "export", "secrets", "mcp", "mcp-stdio",
-                "classifier", "classifier-train", "provider-health", "ollama", "ollama-pull", "open-webui"}
+                "postal", "syslog", "ai", "lens", "review", "db", "export", "export-files", "secrets", "mcp",
+                "mcp-stdio", "classifier", "classifier-train", "provider-health", "ollama", "ollama-pull",
+                "open-webui"}
     assert not (required - set(services)), "Missing services: " + repr(sorted(required - set(services)))
     # ai-connect.py finds the MCP container and the network by these names
     project = configuration.get("name", "")
@@ -56,8 +57,8 @@ def main():
     image = services["ai"].get("image", "")
     assert image and image != "owaspamass/amass:latest", "AI feature image not configured"
     for svc in ("enum", "assoc", "engine",
-                "ai", "lens", "review", "db", "export", "secrets", "mcp", "mcp-stdio", "classifier", "classifier-train",
-                "provider-health"):
+                "ai", "lens", "review", "db", "export", "export-files", "secrets", "mcp", "mcp-stdio", "classifier",
+                "classifier-train", "provider-health"):
         assert services[svc].get("image") == image, f"{svc} uses mismatched Amass image"
     # the engine refuses other containers without credentials, so it and its
     # clients carry the same pair
@@ -66,7 +67,7 @@ def main():
         assert "AMASS_ENGINE_USER" in env and "AMASS_ENGINE_PASSWORD" in env, \
             f"{svc} lacks the engine API credentials"
     for svc, cmd in (("lens", "lens"), ("review", "review"), ("db", "db"), ("export", "export"),
-                     ("secrets", "secrets")):
+                     ("export-files", "export"), ("secrets", "secrets")):
         assert services[svc].get("entrypoint", [])[:2] == ["/bin/amass", cmd], f"{svc} must run amass {cmd}"
 
     dbports = services["assetdb"].get("ports", [])
@@ -94,6 +95,19 @@ def main():
         assert any(v.get("target") == "/.config/amass" and v.get("read_only") for v in mounts), svc
         assert any(v.get("target") == "/data" and not v.get("read_only") for v in mounts), svc
 
+    # the export that writes files into ./output: opt-in, reads the
+    # configuration only, and writes nowhere but its state and ./output
+    files = services["export-files"]
+    assert "files" in files.get("profiles", []), "export-files must be an opt-in profile"
+    assert files.get("working_dir") == "/output", "export-files must write relative paths into /output"
+    mounts = {v.get("target"): v for v in files.get("volumes", [])}
+    assert mounts.get("/.config/amass", {}).get("read_only"), "export-files must read the configuration only"
+    assert mounts.get("/output") and not mounts["/output"].get("read_only"), "export-files must write /output"
+    assert {t for t, v in mounts.items() if not v.get("read_only")} <= {"/data", "/output"}, (
+        "export-files may write only its state and ./output")
+    assert files.get("environment") == services["export"].get("environment"), (
+        "export-files must run as the export service does")
+
     dependencies = services["mcp"].get("depends_on", {})
     assert dependencies.get("assetdb", {}).get("condition") == "service_healthy", "assetdb"
     for name in ("classifier", "provider-health", "ollama"):
@@ -120,6 +134,7 @@ def main():
     print("PASS: classifier and model checker are provider-independent services")
     print("PASS: stdio MCP preserved, persistent HTTP MCP declared as normal service")
     print("PASS: operator MCP settings present; chat UI is opt-in and loopback-only")
+    print("PASS: export-files is opt-in and writes only its state and ./output")
     print("No containers started and no external targets scanned.")
 
 if __name__ == "__main__":

@@ -17,3 +17,7 @@ __pycache__/
 
 # Runtime artifacts from a running stack
 config/logs/*.pid
+
+# Files the export-files service writes (docker compose run --rm export-files)
+/output/*
+!/output/README.md

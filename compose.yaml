@@ -126,6 +126,34 @@ services:
       assetdb: {condition: service_healthy}
     entrypoint: ["/bin/amass", "export", "-config", "/.config/amass/config.yaml"]
 
+  # The export service, writing its files into ./output on this machine
+  # instead of to standard output, for the tools that read them there (a
+  # target list, an Nmap file, a Burp scope, a ZAP context, a wordlist, a
+  # Navigator layer, a BloodHound graph, findings for SysReptor or
+  # Faraday). -o names a file in ./output; the file is the user's of the
+  # image (uid 1000 unless the image was built with another AMASS_UID) and
+  # only that user can read it. It is in the files profile, so nothing
+  # starts it but a run of it.
+  # Use: docker compose run --rm export-files nmap -d owasp.org -o owasp.xml
+  export-files:
+    <<: *ai-image
+    profiles: [files]
+    env_file: [./config/logs/syslog.env]
+    environment:
+      XDG_CONFIG_HOME: /data/.config
+      AMASS_REVIEW_JOURNAL: /data/review.jsonl
+      AMASS_VULN_DATA: /amass-data/vulnerabilities.json
+      AMASS_SECRETS_KEY_FILE: /data/.secrets-key
+    working_dir: /output
+    volumes:
+      - ./config:/.config/amass:ro
+      - ./data/state:/data:rw
+      - ./data:/amass-data:ro
+      - ./output:/output:rw
+    depends_on:
+      assetdb: {condition: service_healthy}
+    entrypoint: ["/bin/amass", "export", "-config", "/.config/amass/config.yaml"]
+
   # Fetches or refreshes data/vulnerabilities.json (NVD CVEs and CISA KEV) by
   # hand; mcp also refreshes it daily. Use: docker compose run --rm vuln-update
   vuln-update:
