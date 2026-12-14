@@ -106,9 +106,12 @@ services:
     entrypoint: ["/bin/amass", "lens", "-config", "/.config/amass/config.yaml"]
 
   # Prints a link that opens the graph explorer at a domain, an organization
-  # or any stored asset. It asks the mcp service for the link, which that
-  # service serves for eight hours at AMASS_MCP_PUBLIC_URL; -operator asks
-  # with the operator token, so proposals can be decided in the explorer.
+  # or any stored asset. It asks the running mcp service (scripts/up --llm
+  # starts it) for the link, which that service serves for eight hours at
+  # AMASS_MCP_PUBLIC_URL; -operator asks with the operator token, so
+  # proposals can be decided in the explorer. The tokens are read from the
+  # files scripts/up keeps, unless the environment gives them. It does not
+  # depend on the mcp service, so running it never restarts that service.
   # Use: docker compose run --rm viz -d owasp.org
   viz:
     <<: *ai-image
@@ -116,8 +119,10 @@ services:
       AMASS_MCP_URL: http://mcp:8090/mcp
       AMASS_MCP_TOKEN: ${AMASS_MCP_TOKEN:-}
       AMASS_MCP_OPERATOR_TOKEN: ${AMASS_MCP_OPERATOR_TOKEN:-}
-    depends_on:
-      mcp: {condition: service_healthy}
+      AMASS_MCP_TOKEN_FILE: /data/.mcp-token
+      AMASS_MCP_OPERATOR_TOKEN_FILE: /data/.mcp-operator-token
+    volumes:
+      - ./data/state:/data:ro
     entrypoint: ["/bin/amass", "viz"]
 
   # Writes what was found as records other systems read (a SIEM): JSON Lines
