@@ -30,10 +30,11 @@ scope:
   #
   # Ports active enumeration may probe on in-scope names and addresses, for
   # every service. Leave ports out to probe every port the probes know: SSH
-  # (22), FTP (21), SMTP (25, 465, 587), POP3 (110, 995), IMAP (143, 993),
-  # and the web ports and management APIs that answer HTTP (80, 443, 8000,
-  # 8080, 8443, 8888, 9443, 10000, 2375, 2379, 5984, 6443, 8500, 9200,
-  # 10250). List ports only to narrow that; ranges such as "8000-8010" work.
+  # (22), FTP (21), Telnet (23), SMTP (25, 465, 587), POP3 (110, 995), NNTP
+  # (119), IMAP (143, 993), MySQL (3306), VNC (5900), and the web ports and
+  # management APIs that answer HTTP (80, 443, 8000, 8080, 8443, 8888, 9443,
+  # 10000, 2375, 2379, 5984, 6443, 8500, 9200, 10250). List ports only to
+  # narrow that; ranges such as "8000-8010" work.
 #  ports:
 #    - 22
 #    - 80
@@ -225,6 +226,11 @@ options:
   # such as the web archives' slow queries, once its other work is done.
   # 0 waits for none: the archives are read only while the run has other work.
   background_hold: 20m
+  # probe_intensity: which hellos (the first message a client of a protocol
+  # sends) go to an open port that says nothing first: the hellos the port
+  # is known for, and every other hello whose rarity (1 to 9) is at most
+  # this. 0 sends none; each hello is a paced connection of its own.
+  # probe_intensity: 2
   # probe_printer_ports: let the probes that send data (HTTP requests, TLS
   # handshakes, protocol hellos) reach TCP 9100 to 9107 when scope.ports
   # lists them. A printer there may print whatever arrives, so by default
