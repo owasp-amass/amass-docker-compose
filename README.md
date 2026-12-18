@@ -55,6 +55,44 @@ review proposals and help add data source keys. Without an assistant,
 See [AI.md](AI.md) for provider settings, classifier training, connecting
 assistants over MCP and test-stack checks.
 
+### The CROWler, a heavier web crawler
+
+Amass's built-in crawler reads a page's HTML as the server sends it.
+[The CROWler](https://github.com/pzaino/thecrowler) reads each page in a real
+browser, so it also finds what a site builds with JavaScript. It is opt-in:
+
+```bash
+./scripts/up --crowler       # with any other flags; --no-crowler stops it
+```
+
+The first run takes several minutes. It:
+
+* fetches the CROWler's source, and its maintainer's configuration for Amass, at pinned commits into `data/crowler`;
+* builds the CROWler's engine and API from that source, and starts them with a PostgreSQL database and a browser of their own: four more containers, and the browser asks for 2 GB of shared memory;
+* generates the CROWler's passwords in `.env`, gives the CROWler an account for Amass, and stores that account encrypted in the Asset Database, where the engine finds it.
+
+It also tells Amass to use the CROWler, by adding this to `config/config.yaml`
+unless a `crowler` section is already there (remove the lines to stop using
+it):
+
+```yaml
+options:
+  crowler:
+    url: "http://crowler-api:8080"
+    allow_http: true
+```
+
+Active enumerations started after that hand the CROWler the sites of the live
+web hosts in scope, and the built-in crawler takes a site back whenever the
+CROWler cannot crawl it. Nothing of the CROWler listens on your computer:
+only the Amass engine reaches its API. The CROWler's browser sends its
+requests to the sites in scope from this computer, as the engine does.
+
+`./scripts/down` stops it with the rest of the stack. Its database is the
+Docker volume `amass_crowler-db`, which holds nothing Amass has not already
+stored. In `.env`, `CROWLER_SRC_SHA` and `CROWLER_CONFIG_SHA` name other
+commits to build from, and `CROWLER_VDI_IMAGE` another browser image.
+
 ## Docker Compose Setup Instructions
 
 > The following instructions and port `55432` refer to the ordinary

@@ -41,6 +41,7 @@ Options (all optional):
 | `--local [PATH]` | Build Amass from a local checkout (default `../amass`) instead of the GitHub branch. |
 | `--branch NAME` | Build Amass and Asset Database from branch `NAME`. |
 | `--chat` | Also start the Open WebUI chat UI (requires `--llm`). |
+| `--crowler` / `--no-crowler` | Also build and start the CROWler, the heavier web crawler, or stop it; the choice is remembered (see the README). |
 
 So `./scripts/up --llm` starts the full AI stack, `./scripts/up --no-llm` the no-LLM core, and
 `./scripts/up --llm --local` builds from `../amass`. Stop everything with `./scripts/down`; the

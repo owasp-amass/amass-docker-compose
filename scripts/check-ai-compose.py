@@ -15,7 +15,7 @@ def main():
     for path in FILES:
         cmd += ["-f", path]
     cmd += ["--profile", "ai-stdio", "--profile", "ai-local", "--profile", "ai-train", "--profile", "ai-chat",
-            "--profile", "files", "--profile", "deliver", "config", "--format", "json"]
+            "--profile", "files", "--profile", "deliver", "--profile", "crowler", "config", "--format", "json"]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, check=True)
     except FileNotFoundError:
@@ -25,7 +25,7 @@ def main():
     # The combined-profile config can be valid while a real command fails:
     # e.g., `--profile ai-tools build ai` if its dependencies are confined
     # to an inactive profile. Validate each exact startup profile separately.
-    for selected_profile in ("ai-train", "ai-local", "ai-stdio", "ai-chat", "files", "deliver"):
+    for selected_profile in ("ai-train", "ai-local", "ai-stdio", "ai-chat", "files", "deliver", "crowler"):
         profile_cmd = ["docker", "compose"]
         for name in FILES:
             profile_cmd += ["-f", name]
@@ -147,6 +147,30 @@ def main():
         image = services[name]["image"]
         assert not image.endswith(":latest") and ":" in image, f"{name} image must be pinned: {image}"
 
+    # the CROWler, the heavier web crawler: opt-in, nothing of it on the
+    # host, and only its API on the network the Amass engine is on
+    crowler = ("crowler-db", "crowler-vdi", "crowler-engine", "crowler-api")
+    assert not (set(crowler) - set(services)), "Missing CROWler services"
+    for name in crowler:
+        svc = services[name]
+        assert svc.get("profiles") == ["crowler"], f"{name} must be in the crowler profile only"
+        assert not svc.get("ports"), f"{name} must publish no port"
+        assert svc.get("container_name") == f"{project}-{name}", name
+        on_stack = "amass" in svc.get("networks", {})
+        assert on_stack == (name == "crowler-api"), f"{name}: only the CROWler's API joins the stack's network"
+        assert "crowler" in svc.get("networks", {}), f"{name} must be on the CROWler's network"
+    for name, dockerfile in (("crowler-engine", "Dockerfile.thecrowler"), ("crowler-api", "Dockerfile.searchapi")):
+        build = services[name].get("build", {})
+        assert build.get("dockerfile") == dockerfile, f"{name} must be built by the CROWler's own {dockerfile}"
+        assert build.get("context", "").replace("\\", "/").endswith("data/crowler/src"), (
+            f"{name} must be built from the source scripts/up fetches")
+        env = services[name].get("environment", {})
+        for key in ("DOCKER_DB_HOST", "CROWLER_DB_USER", "CROWLER_DB_PASSWORD", "CROWLER_INTEGRATION_HMAC_SECRET"):
+            assert key in env, f"{name} lacks {key}, which the CROWler's configuration reads"
+    assert services["crowler-api"].get("read_only"), "The CROWler's API must run on a read-only filesystem"
+    assert not any(name.startswith("crowler") for name in services["engine"].get("depends_on", {})), (
+        "The Amass engine must start without the CROWler")
+
     print(f"PASS: project={project}, network={network}")
     print("PASS: collector, engine, classifier, model checker, MCP and Ollama declared")
     print("PASS: feature images match; model checker must receive actual inference response")
@@ -156,6 +180,7 @@ def main():
     print("PASS: stdio MCP preserved, persistent HTTP MCP declared as normal service")
     print("PASS: operator MCP settings present; chat UI is opt-in and loopback-only")
     print("PASS: export-files is opt-in and writes only its state and ./output")
+    print("PASS: the CROWler is opt-in, publishes no port, and only its API is on the stack's network")
     print("No containers started and no external targets scanned.")
 
 if __name__ == "__main__":

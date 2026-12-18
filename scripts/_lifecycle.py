@@ -536,6 +536,12 @@ def build_up_parser() -> argparse.ArgumentParser:
                      help="build amass and asset-db from this GitHub branch")
     parser.add_argument("--chat", action="store_true",
                         help="also start the Open WebUI chat UI (requires --llm)")
+    heavier = parser.add_mutually_exclusive_group()
+    heavier.add_argument("--crowler", dest="crowler", action="store_true", default=None,
+                         help="also build and start the CROWler, the heavier web crawler "
+                              "(persisted to .env)")
+    heavier.add_argument("--no-crowler", dest="crowler", action="store_false",
+                         help="stop the CROWler and leave it out (persisted to .env)")
     return parser
 
 
@@ -555,6 +561,12 @@ def up_main(argv=None) -> None:
     llm = resolve_llm_enabled(args)
     if args.chat and not llm:
         fail("--chat requires LLM features; re-run with --llm --chat")
+    # The CROWler's sources, configuration and secrets are put in place
+    # before Compose reads its services.
+    import _crowler  # noqa: E402  (it imports this module)
+    crowler = _crowler.resolve_enabled(args.crowler)
+    if crowler:
+        _crowler.prepare()
 
     local_src = resolve_revisions(args)
     base = compose_base(local_src)
@@ -603,6 +615,11 @@ def up_main(argv=None) -> None:
         if chat:
             start_chat_ui(base, local_model, host_model, provider)
 
+    if crowler:
+        _crowler.start(base)
+    elif args.crowler is False:
+        _crowler.stop(base)
+
     run(base + ["ps"], check=False)
     print()
     if llm:
@@ -629,7 +646,7 @@ def down_main(argv=None) -> None:
     if not have("docker"):
         fail("docker is required")
     run(["docker", "compose", "--profile", "ai-local", "--profile", "ai-train",
-         "--profile", "ai-stdio", "--profile", "ai-chat", "down"], check=True)
+         "--profile", "ai-stdio", "--profile", "ai-chat", "--profile", "crowler", "down"], check=True)
     # Resolve the network name using Compose interpolation (including .env).
     config = compose_config_json(["docker", "compose"])
     network = config.get("networks", {}).get("amass", {}).get("name")

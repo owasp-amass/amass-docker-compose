@@ -341,6 +341,23 @@ options:
   # lists them. A printer there may print whatever arrives, so by default
   # they are sent nothing; probes that only listen still reach them.
   # probe_printer_ports: true
+  # crowler: a CROWler (github.com/pzaino/thecrowler), the heavier web
+  # crawler. It reads a site in a browser, so it finds the pages and links
+  # that only JavaScript makes. The built-in crawler stays the default: it
+  # hands a site to the CROWler only in active mode and only when the CROWler
+  # is ready, and crawls the site itself whenever the CROWler cannot.
+  # ./scripts/up --crowler builds and starts one beside this stack, stores
+  # its account for the engine, and adds this section itself, as below.
+  # For a CROWler of your own, set its address here, leave allow_http out
+  # unless it is on a trusted private network, and store its account with:
+  # docker compose run --rm -T secrets set CROWler username (and password),
+  # the value on standard input.
+  # crowler:
+  #   url: "http://crowler-api:8080"   # its General API
+  #   allow_http: true    # plain HTTP, here on the stack's own network
+  #   wait: 30m           # how long one site's crawl may take before the
+  #                       # built-in crawler takes the site back (1m to 6h)
+  #   sites: 2            # how many sites it is given at once (1 to 16)
   # document_reads: how many documents (PDF and Office files) a run reads at
   # once, from 1 to 16. Requests to one host are still spaced apart
   # (probe_pace_ms), so a higher number does not send a burst to a site.

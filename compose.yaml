@@ -691,7 +691,132 @@ services:
       timeout: 5s
       retries: 5
 
+  # The CROWler (github.com/pzaino/thecrowler), the heavier web crawler that
+  # Amass hands sites to (options.crowler in config/config.yaml). It is
+  # opt-in: ./scripts/up --crowler fetches its source at a pinned commit into
+  # ./data/crowler, writes its configuration, generates its secrets in .env,
+  # builds its engine and API with the CROWler's own Dockerfiles and gives it
+  # an account for Amass. Started any other way, these services lack all of
+  # that. Nothing of the CROWler listens on the host: only the Amass engine
+  # asks its API, at http://crowler-api:8080 on the stack's network.
+  crowler-db:
+    profiles: [crowler]
+    image: postgres:15.10-bookworm
+    container_name: ${AMASS_NAMESPACE:-amass}-crowler-db
+    networks: [crowler]
+    environment:
+      POSTGRES_DB: SitesIndex
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${CROWLER_POSTGRES_PASSWORD:-}
+      # the role the CROWler's engine and API use, made by its setup script
+      CROWLER_DB_USER: crowler
+      CROWLER_DB_PASSWORD: ${CROWLER_DB_PASSWORD:-}
+    volumes:
+      - crowler-db:/var/lib/postgresql/data
+      # the CROWler's own schema, installed when the database is first made
+      - ./data/crowler/src/pkg/database/postgresql-setup.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./data/crowler/src/pkg/database/postgresql-setup.pgsql:/docker-entrypoint-initdb.d/postgresql-setup.pgsql:ro
+    healthcheck:
+      # over TCP: the server that installs the schema does not listen there,
+      # so the database is healthy only once the schema is in
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d SitesIndex"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+  # The CROWler's browser. Its sites are read here, so this container, like
+  # the CROWler's engine, sends requests to the hosts in scope.
+  crowler-vdi:
+    profiles: [crowler]
+    image: ${CROWLER_VDI_IMAGE:-zfpsystems/crowler-vdi:latest}
+    container_name: ${AMASS_NAMESPACE:-amass}-crowler-vdi
+    networks:
+      crowler:
+        # the name the CROWler's configuration reaches its browser by
+        aliases: [crowler-vdi-1]
+    shm_size: "2g"
+    environment:
+      INSTANCE_ID: "1"
+      SE_SCREEN_WIDTH: "1920"
+      SE_SCREEN_HEIGHT: "1080"
+      SE_SCREEN_DEPTH: "24"
+      SE_ROLE: standalone
+      SE_REJECT_UNSUPPORTED_CAPS: "true"
+      SE_NODE_ENABLE_CDP: "true"
+      SE_ENABLE_TRACING: "false"
+      MICROSERVICE_NAME: crowler-vdi-1
+    restart: unless-stopped
+
+  crowler-engine:
+    profiles: [crowler]
+    build:
+      context: ./data/crowler/src
+      dockerfile: Dockerfile.thecrowler
+    image: ${AMASS_NAMESPACE:-amass}-crowler-engine:${CROWLER_SRC_SHA:-dev}
+    container_name: ${AMASS_NAMESPACE:-amass}-crowler-engine
+    networks: [crowler]
+    environment: &crowler-env
+      INSTANCE_ID: "1"
+      SELENIUM_HOST: crowler-vdi-1
+      # what the CROWler's configuration reads from the environment
+      DOCKER_DB_HOST: crowler-db
+      CROWLER_DB_USER: crowler
+      CROWLER_DB_PASSWORD: ${CROWLER_DB_PASSWORD:-}
+      CROWLER_INTEGRATION_HMAC_SECRET: ${CROWLER_HMAC_SECRET:-}
+      POSTGRES_DB: SitesIndex
+      POSTGRES_DB_HOST: crowler-db
+      POSTGRES_DB_PORT: "5432"
+      POSTGRES_SSL_MODE: disable
+      MICROSERVICE_NAME: crowler-engine-1
+    volumes:
+      - crowler-engine:/app/data
+    user: crowler
+    depends_on:
+      crowler-db: {condition: service_healthy}
+      crowler-vdi: {condition: service_started}
+    healthcheck:
+      test: ["CMD-SHELL", "./healthCheck -service crowler"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  crowler-api:
+    profiles: [crowler]
+    build:
+      context: ./data/crowler/src
+      dockerfile: Dockerfile.searchapi
+    image: ${AMASS_NAMESPACE:-amass}-crowler-api:${CROWLER_SRC_SHA:-dev}
+    container_name: ${AMASS_NAMESPACE:-amass}-crowler-api
+    # the one CROWler service the Amass engine reaches
+    networks: [crowler, amass]
+    environment:
+      <<: *crowler-env
+      MICROSERVICE_NAME: crowler-api
+    volumes:
+      - crowler-api:/app/data
+    user: apiuser
+    read_only: true
+    depends_on:
+      crowler-db: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "./healthCheck -service api"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
 networks:
   amass:
     driver: bridge
     name: ${AMASS_NAMESPACE:-amass}-net
+  # the CROWler's own: its database and browser answer nothing else
+  crowler:
+    driver: bridge
+    name: ${AMASS_NAMESPACE:-amass}-crowler-net
+
+volumes:
+  crowler-db:
+  crowler-engine:
+  crowler-api:
