@@ -123,6 +123,12 @@ def main():
     assert deliver.get("environment") == services["export"].get("environment"), (
         "deliver must run as the export service does")
 
+    # the provider checker reads the model key from the encrypted store when
+    # it is not exported; it writes nothing
+    health = services["provider-health"]
+    assert all(v.get("read_only") for v in health.get("volumes", [])), "The provider checker may only read"
+    assert health.get("environment", {}).get("AMASS_SECRETS_KEY_FILE"), "provider-health lacks the secrets key"
+
     dependencies = services["mcp"].get("depends_on", {})
     assert dependencies.get("assetdb", {}).get("condition") == "service_healthy", "assetdb"
     for name in ("classifier", "provider-health", "ollama"):

@@ -363,6 +363,26 @@ AMASS_LLM_API_KEY_ENV=ANTHROPIC_API_KEY
 A hosted document model reads the same variable with
 `api_key_env: ANTHROPIC_API_KEY` under `options.ai.documents`.
 
+To stop exporting the key in every new shell, store it once, encrypted in
+the Asset Database under `data/state/.secrets-key`, as data source keys are:
+
+```bash
+./scripts/model-key ANTHROPIC_API_KEY
+```
+
+It asks for the key at a prompt that doesn't show it (or, with
+`--from-env`, takes the value exported in this shell) and hands it to the
+`secrets` service on its standard input: it's never written to a file. The
+engine, the MCP server, the provider health checker and `amass ai` read it
+from the store whenever the variable isn't exported to them; an exported
+variable always wins. `./scripts/model-key --delete ANTHROPIC_API_KEY`
+removes it, and `docker compose run --rm secrets list -set models` shows
+which variables have a key stored, never the keys.
+
+With `--llm`, `./scripts/up` checks every model key the configuration
+names before it starts anything but the database. A key that is neither
+exported nor stored stops the start with one line naming the variable.
+
 The startup script enables `AMASS_LLM_ALLOW_HTTP=true` for the trusted
 internal Ollama service only. Use HTTPS for any remote provider; never
 expose the provider, classifier or database to the public Internet.

@@ -455,6 +455,65 @@ def start_chat_ui(base, local_model: bool, host_model: bool, provider: str) -> N
 
 
 # --------------------------------------------------------------------------- #
+# Model API keys: exported, or kept encrypted in the Asset Database
+# --------------------------------------------------------------------------- #
+# The set the amass secrets store keeps model keys in (secrets.ModelKeySet).
+MODEL_KEY_SET = "models"
+VARIABLE_NAME = re.compile(r"^[A-Z_][A-Z0-9_]*$")
+# an api_key_env line of the configuration that is not commented out
+API_KEY_ENV_LINE = re.compile(r"""^\s*api_key_env:\s*["']?([A-Z_][A-Z0-9_]*)["']?\s*(#.*)?$""")
+
+
+def model_key_variables() -> list:
+    """The variables the stack's models read their API keys from: each
+    api_key_env config/config.yaml sets, and the main model's
+    (AMASS_LLM_API_KEY_ENV, else AMASS_LLM_API_KEY) when the provider needs a
+    key. Never their values."""
+    names = []
+    config = ROOT / "config" / "config.yaml"
+    if config.exists():
+        for line in config.read_text().splitlines():
+            m = API_KEY_ENV_LINE.match(line)
+            if m and m.group(1) not in names:
+                names.append(m.group(1))
+    if resolve_setting("AMASS_LLM_PROVIDER", "ollama") == "anthropic":
+        main = resolve_setting("AMASS_LLM_API_KEY_ENV", "AMASS_LLM_API_KEY")
+        if main not in names:
+            names.append(main)
+    return names
+
+
+def stored_model_keys(base) -> set:
+    """The variables a model key is stored for, read with the secrets
+    service (the database must be up); never the keys themselves."""
+    proc = run(base + ["run", "--rm", "-T", "secrets", "list", "-set", MODEL_KEY_SET, "-format", "json"],
+               capture_output=True, text=True)
+    if proc.returncode:
+        fail("the stored model keys could not be listed:\n" + proc.stderr.strip())
+    try:
+        entries = json.loads(proc.stdout or "[]") or []
+    except json.JSONDecodeError:
+        fail("the stored model keys could not be read")
+    return {e.get("source", "") for e in entries if e.get("set") == MODEL_KEY_SET}
+
+
+def check_model_keys(base) -> None:
+    """Stops, before the model services start, when a model key is neither
+    exported nor stored, naming the variable and how to give it."""
+    missing = [v for v in model_key_variables() if not os.environ.get(v, "").strip()]
+    if not missing:
+        return
+    print("Checking the encrypted store for " + ", ".join(missing) + "...")
+    run(base + ["up", "-d", "--wait", "--wait-timeout", "300", "assetdb"], check=True)
+    stored = stored_model_keys(base)
+    absent = [v for v in missing if v not in stored]
+    if absent:
+        names = ", ".join(absent)
+        fail(f"{names} is neither exported nor stored. Store it once with: ./scripts/model-key {absent[0]}"
+             f" (or export it), then run ./scripts/up --llm again.")
+
+
+# --------------------------------------------------------------------------- #
 # up / down entry points
 # --------------------------------------------------------------------------- #
 def build_up_parser() -> argparse.ArgumentParser:
@@ -524,6 +583,10 @@ def up_main(argv=None) -> None:
     # an updated trained model is never silently stale.
     ensure_secrets_key()
     ensure_engine_password()
+    # A model key neither exported nor stored stops the start here, before
+    # anything but the database it is looked for in is running.
+    if llm:
+        check_model_keys(base)
     print("Starting Amass collection and the classifier...")
     run(base + ["up", "-d", "--force-recreate", "--no-deps", "classifier"], check=True)
     run(base + ["up", "-d", "--build", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,

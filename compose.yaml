@@ -28,7 +28,8 @@ x-ai-provider-env: &ai-provider-env
   AMASS_LLM_API_KEY: ${AMASS_LLM_API_KEY:-}
   # The variable the main model's key is read from (AMASS_LLM_API_KEY unless
   # set), such as ANTHROPIC_API_KEY, which hosted models and the document
-  # model can read from your shell's environment or .env.
+  # model read from your shell's environment or, when it is not exported
+  # there, from the encrypted store (./scripts/model-key).
   AMASS_LLM_API_KEY_ENV: ${AMASS_LLM_API_KEY_ENV:-AMASS_LLM_API_KEY}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   AMASS_LLM_ALLOW_HTTP: ${AMASS_LLM_ALLOW_HTTP:-false}
@@ -314,12 +315,20 @@ services:
 
   # Actual inference probe; reports unhealthy until the selected MODEL has
   # answered a request. Health polling only checks a cached readiness status.
+  # A model key not exported in your shell is read from the encrypted store
+  # in the Asset Database (./scripts/model-key stores it there once).
   provider-health:
     container_name: ${AMASS_NAMESPACE:-amass}-provider-health
     <<: *ai-image
     environment:
       <<: *ai-provider-env
-    entrypoint: ["/bin/amass-llm-provider-health"]
+      AMASS_SECRETS_KEY_FILE: /data/.secrets-key
+    volumes:
+      - ./config:/.config/amass:ro
+      - ./data/state:/data:ro
+    depends_on:
+      assetdb: {condition: service_healthy}
+    entrypoint: ["/bin/amass-llm-provider-health", "-config", "/.config/amass/config.yaml"]
     expose: ["8091"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8091/readyz"]

@@ -46,10 +46,12 @@ jobs:
         run: docker compose version
       - name: Validate startup and diagnostic script syntax
         run: |
-          bash -n scripts/up scripts/down scripts/resolve-ai-revisions.sh scripts/smoke-ai-image.sh scripts/check-ai-stack-ready.sh scripts/ai-connect.sh
-          python3 -m py_compile scripts/up.py scripts/down.py scripts/_lifecycle.py scripts/check-ai-compose.py scripts/ai-doctor.py scripts/ai-connect.py
+          bash -n scripts/up scripts/down scripts/model-key scripts/resolve-ai-revisions.sh scripts/smoke-ai-image.sh scripts/check-ai-stack-ready.sh scripts/ai-connect.sh
+          python3 -m py_compile scripts/up.py scripts/down.py scripts/model-key.py scripts/_lifecycle.py scripts/check-ai-compose.py scripts/ai-doctor.py scripts/ai-connect.py
       - name: Assistant connector tests
         run: python3 -m unittest scripts/test_ai_connect.py
+      - name: Model key check and store tests
+        run: python3 -m unittest scripts/test_model_keys.py
       - name: Validate isolated AI test-stack topology and each startup profile
         run: python3 scripts/check-ai-compose.py
       - name: Confirm default service and AI subcommand resolve from one Compose file
