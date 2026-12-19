@@ -67,7 +67,7 @@ browser, so it also finds what a site builds with JavaScript. It is opt-in:
 
 The first run takes several minutes. It:
 
-* fetches the CROWler's source, and its maintainer's configuration for Amass, at pinned commits into `data/crowler`;
+* fetches the CROWler's source, and its maintainer's configuration for Amass, at pinned commits into `data/crowler`, and changes a few of that configuration's settings (listed in `scripts/_crowler.py`): what the CROWler keeps of a page, its pace, and how deep and how many pages a site it reads;
 * builds the CROWler's engine and API from that source, and starts them with a PostgreSQL database and a browser of their own: four more containers, and the browser asks for 2 GB of shared memory;
 * generates the CROWler's passwords in `.env`, gives the CROWler an account for Amass, and stores that account encrypted in the Asset Database, where the engine finds it.
 
@@ -80,6 +80,8 @@ options:
   crowler:
     url: "http://crowler-api:8080"
     allow_http: true
+    sites: 1      # this stack's CROWler crawls one site at a time
+    wait: 45m     # how long one site may take it
 ```
 
 Active enumerations started after that hand the CROWler the sites of the live

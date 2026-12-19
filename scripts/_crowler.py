@@ -78,7 +78,25 @@ OVERRIDES = [
     ("crawler", "create_event_when_done", "true", "false"),
     # a site's pages come in one answer, which takes longer than a minute
     ("api", "write_timeout", "60", "600"),
+    # the pace: half the wait after each page and between actions, no images
+    # (nothing is read from them), and none of the keyword and meta-tag
+    # extraction, which Amass does not read
+    ("crawler", "delay", '"2"', '"1"'),
+    ("crawler", "interval", '"2"', '"1"'),
+    ("crawler", "request_images", "true", "false"),
+    ("crawler", "collect_keywords", "true", "false"),
+    ("crawler", "collect_metatags", "true", "false"),
+    # the reach of Amass's built-in crawler: as deep, and as many pages a site
+    ("crawler", "max_depth", "3", "5"),
+    ("crawler", "max_links", "100", "200"),
+    # and the time that many pages take; Amass waits a little longer (WAIT)
+    ("crawler", "processing_timeout", '"20 minutes"', '"40 minutes"'),
 ]
+
+# What the crawler section this script adds to config/config.yaml says
+# besides the address: this stack's CROWler crawls one site at a time, and a
+# site may take it as long as OVERRIDES lets it.
+TUNING = (("sites", "1"), ("wait", "45m"))
 
 HASH = re.compile(r"^argon2id\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$")
 BUILDER = re.compile(r"^FROM\s+(golang\S+)\s+AS\s+builder\s*$", re.IGNORECASE)
@@ -170,7 +188,7 @@ def override(text: str, section: str, key: str, old: str, new: str) -> str:
     value; a comment after the value is kept."""
     lines = text.split("\n")
     inside, found = False, []
-    setting = re.compile(r"^  " + re.escape(key) + r":\s*(\S+)(\s+#.*)?\s*$")
+    setting = re.compile(r"^  " + re.escape(key) + r":\s*(\"[^\"]*\"|\S+)(\s+#.*)?\s*$")
     for i, line in enumerate(lines):
         if re.match(r"^[A-Za-z_]", line):
             inside = line.startswith(section + ":")
@@ -359,12 +377,37 @@ def with_crowler(text: str) -> str:
     return "\n".join(lines[:at + 1] + section(indent) + lines[at + 1:])
 
 
+MARKER = "# ./scripts/up --crowler; remove these lines to stop using it."
+
+
 def section(indent: str):
     return [f"{indent}# The CROWler beside this stack, the heavier web crawler. Added by",
-            f"{indent}# ./scripts/up --crowler; remove these lines to stop using it.",
+            f"{indent}{MARKER}",
             f"{indent}crowler:",
             f'{indent}{indent}url: "{API_URL}"',
-            f"{indent}{indent}allow_http: true"]
+            f"{indent}{indent}allow_http: true"] + [f"{indent}{indent}{key}: {value}" for key, value in TUNING]
+
+
+def tuned(text: str) -> str:
+    """Returns a configuration whose crowler section, when it is the one
+    this script added, has each setting of TUNING that it does not set
+    itself. Any other configuration is returned as it is."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if line.strip() != MARKER or i + 1 >= len(lines) or not CONFIG_LINE.match(lines[i + 1]):
+            continue
+        outer = len(lines[i + 1]) - len(lines[i + 1].lstrip())
+        end = i + 2
+        while end < len(lines) and lines[end].strip() and len(lines[end]) - len(lines[end].lstrip()) > outer:
+            end += 1
+        block = lines[i + 2:end]
+        if not block:
+            return text
+        indent = re.match(r"^(\s*)", block[0]).group(1)
+        missing = [f"{indent}{key}: {value}" for key, value in TUNING
+                   if not any(re.match(r"^\s+" + key + r":", b) for b in block)]
+        return "\n".join(lines[:end] + missing + lines[end:])
+    return text
 
 
 def configure() -> None:
@@ -373,6 +416,12 @@ def configure() -> None:
     name a CROWler of the user's own). Nothing else in the file changes."""
     config = lifecycle.ROOT / "config" / "config.yaml"
     if configured():
+        text = config.read_text()
+        if tuned(text) != text:
+            config.write_text(tuned(text))
+            print("The CROWler is running. The crowler section this script added to config/config.yaml now has "
+                  + " and ".join(f"{key}: {value}" for key, value in TUNING) + ".")
+            return
         print("The CROWler is running. config/config.yaml already has a crowler section, left as it is.")
         return
     added = with_crowler(config.read_text()) if config.exists() else ""
