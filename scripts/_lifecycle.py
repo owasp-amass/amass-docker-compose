@@ -363,6 +363,31 @@ def set_compose_profiles(include_ai_local: bool, allow_http: bool) -> str:
     return joined
 
 
+# The label of the Asset Database's image that names the asset-db commit it
+# was built from (compose.yaml sets it from ASSETDB_SRC_SHA).
+ASSETDB_COMMIT_LABEL = "org.owasp.amass.assetdb.commit"
+
+
+def assetdb_build_if_stale(base) -> None:
+    """Builds the Asset Database's image when the one in place was not built
+    from the asset-db commit this start resolved, or there is none. An image
+    built from that commit is left alone, so the database's container is not
+    replaced by a start that changes nothing."""
+    want = os.environ.get("ASSETDB_SRC_SHA", "")
+    image = compose_config_json(base)["services"]["assetdb"].get("image", "")
+    have = ""
+    if image:
+        proc = run(["docker", "image", "inspect", "--format",
+                    '{{ index .Config.Labels "' + ASSETDB_COMMIT_LABEL + '" }}', image],
+                   capture_output=True, text=True)
+        if proc.returncode == 0:
+            have = proc.stdout.strip()
+    if want and have == want:
+        return
+    print(f"Building the Asset Database image from asset-db@{want[:12] or 'its branch'}...")
+    run(base + ["build", "assetdb"], check=True)
+
+
 def classifier_train_if_stale(base) -> None:
     labeled = ROOT / "data" / "classifier-training" / "labeled.jsonl"
     model = ROOT / "data" / "models" / "classifier.json"
@@ -584,6 +609,7 @@ def up_main(argv=None) -> None:
 
     print("Building the matching Amass and Asset Database feature image...")
     run(base + ["build", "ai"], check=True)
+    assetdb_build_if_stale(base)
 
     classifier_train_if_stale(base)
 
@@ -601,7 +627,11 @@ def up_main(argv=None) -> None:
         check_model_keys(base)
     print("Starting Amass collection and the classifier...")
     run(base + ["up", "-d", "--force-recreate", "--no-deps", "classifier"], check=True)
-    run(base + ["up", "-d", "--build", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,
+    # postal is built at every start, as it always was. The start itself
+    # forces no build: --build there would also build assetdb, whose image is
+    # built above only when asset-db's commit has changed.
+    run(base + ["build", "postal"], check=True)
+    run(base + ["up", "-d", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,
         check=True)
     # Keeps the vulnerable lens's data current; it has no health check to wait on.
     run(base + ["up", "-d", "vuln-refresh"], check=True)

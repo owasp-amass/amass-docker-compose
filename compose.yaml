@@ -586,7 +586,14 @@ services:
     entrypoint: /bin/engine
 
   assetdb:
-    build: https://github.com/owasp-amass/asset-db.git#feature/ai-investigation-inference
+    # scripts/up builds this image only when asset-db's commit is another
+    # than the one the image in place was built from, which the label says:
+    # building it at every start replaced the database's container each time.
+    build:
+      context: https://github.com/owasp-amass/asset-db.git#feature/ai-investigation-inference
+      labels:
+        org.owasp.amass.assetdb.commit: ${ASSETDB_SRC_SHA:-}
+    image: ${AMASS_NAMESPACE:-amass}-assetdb
     shm_size: '4gb'
     container_name: ${AMASS_NAMESPACE:-amass}-assetdb
     networks:
