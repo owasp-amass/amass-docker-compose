@@ -68,6 +68,7 @@ browser, so it also finds what a site builds with JavaScript. It is opt-in:
 The first run takes several minutes. It:
 
 * fetches the CROWler's source, and its maintainer's configuration for Amass, at pinned commits into `data/crowler`, and changes a few of that configuration's settings (listed in `scripts/_crowler.py`): what the CROWler keeps of a page, and how deep and how many pages a site it reads. It also corrects one field name in the source before building it (`SOURCE_PATCHES` in the same script), without which the CROWler keeps no page's HTTP status;
+* copies this repository's detection rules and the plugin they call (`crowler/rules` and `crowler/plugins`) into that source, and makes the configuration load plugins from their files. The rules ask each page the CROWler reads which version of a client-side library it is running (see below);
 * builds the CROWler's engine and API from that source, and starts them with a PostgreSQL database and four browsers of their own, so that four sites are crawled at once: seven more containers. `CROWLER_BROWSERS` in `.env` sets another number of browsers, from 1 to 8; each uses a processor core and up to about 2 GB of memory while it crawls;
 * generates the CROWler's passwords in `.env`, gives the CROWler an account for Amass, and stores that account encrypted in the Asset Database, where the engine finds it.
 
@@ -88,6 +89,31 @@ web hosts in scope, and the built-in crawler takes a site back whenever the
 CROWler cannot crawl it. Nothing of the CROWler listens on your computer:
 only the Amass engine reaches its API. The CROWler's browser sends its
 requests to the sites in scope from this computer, as the engine does.
+
+#### Library versions
+
+The CROWler runs its detection rules on every page it reads. The rules in
+`crowler/rules/amass-libraries-ruleset.json` each name a library and a
+property of the running page where that library reports its own version
+(for jQuery, `jQuery.fn.jquery`). The plugin
+`crowler/plugins/amass_library_version.js` reads that one property in the
+browser and returns the version when there is one. It calls no function and
+changes nothing in the page. Amass stores each answer on the page's URL as a
+`library` property, such as `jquery 3.6.0`, and its services and vulnerable
+software lenses then treat the library as software of the host.
+
+| Library | Read from |
+| --- | --- |
+| jQuery | `jQuery.fn.jquery` |
+| Bootstrap | `jQuery.fn.tooltip.Constructor.VERSION`, or `bootstrap.Tooltip.VERSION` |
+| AngularJS | `angular.version.full` |
+| CKEditor 4 | `CKEDITOR.version` |
+
+To add a library, add a rule whose `object_name` is a lower-case key and
+whose plugin argument is the property, then add a `library` fingerprint with
+that key to `internal/semantics/product_fingerprints.json` in Amass, which
+names the product and cites the library's own documentation of the property.
+A library the Amass catalog does not know is stored and not reported.
 
 `./scripts/down` stops it with the rest of the stack. Its database is the
 Docker volume `amass_crowler-db`, which holds nothing Amass has not already

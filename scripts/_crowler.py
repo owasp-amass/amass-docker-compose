@@ -232,6 +232,29 @@ def retag(text: str, struct: str, field: str, old: str, new: str) -> str:
     return text[:body.start(1)] + changed + text[body.end(1):]
 
 
+# What this stack adds to the CROWler: its rulesets and the plugins they call,
+# kept in this repository and copied into the checkout before it is built
+# (the CROWler's Dockerfiles take rules/ and plugins/ into its images).
+ADDED = (("rules", "*.json"), ("plugins", "*.js"))
+
+
+def added_dir() -> Path:
+    return lifecycle.ROOT / "crowler"
+
+
+def install_added() -> None:
+    """Copies this stack's rulesets and plugins into the CROWler's checkout.
+    A file is written only when it is new or has changed, so a start that
+    changes nothing rebuilds nothing."""
+    for folder, pattern in ADDED:
+        target = source_dir() / folder
+        for src in sorted((added_dir() / folder).glob(pattern)):
+            target.mkdir(parents=True, exist_ok=True)
+            dst = target / src.name
+            if not dst.is_file() or dst.read_bytes() != src.read_bytes():
+                dst.write_bytes(src.read_bytes())
+
+
 def patch_source() -> None:
     """Applies SOURCE_PATCHES to the CROWler's checkout."""
     for path, struct, field, old, new in SOURCE_PATCHES:
@@ -325,14 +348,42 @@ def with_browsers(text: str, hosts: list) -> str:
     return "\n".join(lines[:items[0]] + named(1, entry) + more + lines[last + 1:])
 
 
+# Where the maintainer's configuration looks for plugins, and what it must
+# say for any to be loaded: the CROWler reads each path as a file pattern,
+# and a directory matches no file.
+PLUGINS_PATH = ('- "./plugins/"', '- "./plugins/*.js"')
+
+
+def with_plugins(text: str) -> str:
+    """Returns the configuration with its plugins section's one local path
+    naming the plugin files in place of their directory. A configuration
+    that already names them is returned as it is. It fails when the section
+    or the path is not as this was written for."""
+    old, new = PLUGINS_PATH
+    lines = text.split("\n")
+    starts = [i for i, line in enumerate(lines) if re.match(r"^plugins:\s*(#.*)?$", line)]
+    if len(starts) != 1:
+        raise ValueError(f"plugins: found {len(starts)} times as a top-level section, expected once")
+    end = next((i for i in range(starts[0] + 1, len(lines)) if re.match(r"^[^\s#]", lines[i])), len(lines))
+    section = range(starts[0] + 1, end)
+    if any(lines[i].strip() == new for i in section):
+        return text
+    found = [i for i in section if lines[i].strip() == old]
+    if len(found) != 1:
+        raise ValueError(f"plugins: the path {old[2:]} found {len(found)} times, expected once")
+    lines[found[0]] = lines[found[0]].replace(old, new)
+    return "\n".join(lines)
+
+
 def configuration(base: str, hosts: list) -> str:
     """The CROWler's config.yaml: the maintainer's configuration for Amass
-    with OVERRIDES applied, a browser entry for each of hosts, and as many
-    sites crawled at once as there are browsers."""
+    with OVERRIDES applied, a browser entry for each of hosts, as many
+    sites crawled at once as there are browsers, and a plugins path that
+    loads this stack's plugins."""
     text = base
     for section, key, old, new in OVERRIDES + [("crawler", "max_sources", "1", str(len(hosts)))]:
         text = override(text, section, key, old, new)
-    return with_browsers(text, hosts)
+    return with_plugins(with_browsers(text, hosts))
 
 
 def write_configuration() -> None:
@@ -575,6 +626,7 @@ def prepare() -> None:
     secrets."""
     fetch_sources()
     patch_source()
+    install_added()
     write_configuration()
     ensure_secrets()
 

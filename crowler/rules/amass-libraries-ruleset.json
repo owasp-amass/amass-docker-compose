@@ -1,0 +1,88 @@
+{
+  "format_version": "1.0.5",
+  "author": "OWASP Amass Project",
+  "created_at": "2026-12-19T00:00:00Z",
+  "description": "The client-side libraries a page runs, each with the version it reports of itself in the running page (plugin amass_library_version). OWASP Amass reads what is detected from a page's detected_tech and names the products in its own catalog (internal/semantics/product_fingerprints.json, library). A rule's object_name is the library's key in that catalog: add a library to both.",
+  "ruleset_name": "AmassClientSideLibraries",
+  "rule_groups": [
+    {
+      "group_name": "AmassClientSideLibraries",
+      "is_enabled": true,
+      "detection_rules": [
+        {
+          "rule_name": "amass_library_jquery",
+          "scope": "any",
+          "object_name": "jquery",
+          "plugin_calls": [
+            {
+              "plugin_name": "amass_library_version",
+              "plugin_args": [
+                {
+                  "parameter_name": "path",
+                  "parameter_value": "jQuery.fn.jquery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "rule_name": "amass_library_bootstrap",
+          "scope": "any",
+          "object_name": "bootstrap",
+          "plugin_calls": [
+            {
+              "plugin_name": "amass_library_version",
+              "plugin_args": [
+                {
+                  "parameter_name": "path",
+                  "parameter_value": "jQuery.fn.tooltip.Constructor.VERSION"
+                }
+              ]
+            },
+            {
+              "plugin_name": "amass_library_version",
+              "plugin_args": [
+                {
+                  "parameter_name": "path",
+                  "parameter_value": "bootstrap.Tooltip.VERSION"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "rule_name": "amass_library_angularjs",
+          "scope": "any",
+          "object_name": "angularjs",
+          "plugin_calls": [
+            {
+              "plugin_name": "amass_library_version",
+              "plugin_args": [
+                {
+                  "parameter_name": "path",
+                  "parameter_value": "angular.version.full"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "rule_name": "amass_library_ckeditor",
+          "scope": "any",
+          "object_name": "ckeditor",
+          "plugin_calls": [
+            {
+              "plugin_name": "amass_library_version",
+              "plugin_args": [
+                {
+                  "parameter_name": "path",
+                  "parameter_value": "CKEDITOR.version"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

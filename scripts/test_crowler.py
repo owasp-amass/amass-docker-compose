@@ -60,6 +60,13 @@ vdi:
 
 images:
   enabled: false
+plugins:
+  # Plugins repository location(s)
+  locations:
+    - type: local
+      # Directory or specific files/globs
+      path:
+        - "./plugins/"
 """
 
 HASH = "argon2id$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo"
@@ -123,7 +130,20 @@ class Configuration(unittest.TestCase):
             ("  write_timeout: 60", "  write_timeout: 600"),
             # the first browser is reached by its container's name too
             ("    host: crowler-vdi-1", "    host: amass-crowler-vdi-1"),
+            # the plugin files, which a directory's name does not load
+            ('        - "./plugins/"', '        - "./plugins/*.js"'),
         ])
+
+    def test_the_plugins_path_names_the_files(self):
+        out = _crowler.with_plugins(BASE)
+        self.assertIn('        - "./plugins/*.js"\n', out)
+        self.assertEqual(_crowler.with_plugins(out), out)
+        for spoiled, want in (
+                (BASE.replace("plugins:\n", "addons:\n"), "0 times as a top-level section"),
+                (BASE.replace('- "./plugins/"', '- "./extensions/"'), "found 0 times")):
+            with self.assertRaises(ValueError) as raised:
+                _crowler.with_plugins(spoiled)
+            self.assertIn(want, str(raised.exception))
 
     def test_one_browser_is_the_maintainers_entry_at_its_container(self):
         out = _crowler.configuration(BASE, self.HOSTS[:1])
@@ -209,6 +229,58 @@ class Source(Rooted):
         with mock.patch("sys.stderr", new_callable=io.StringIO) as said, self.assertRaises(SystemExit):
             _crowler.patch_source()
         self.assertIn("CROWLER_SRC_SHA", said.getvalue())
+
+
+class Added(Rooted):
+    """The rulesets and plugins this stack adds to the CROWler."""
+
+    def test_they_are_copied_into_the_checkout_once(self):
+        mine = self.root / "crowler"
+        (mine / "rules").mkdir(parents=True)
+        (mine / "plugins").mkdir()
+        (mine / "rules" / "a-ruleset.json").write_text("{}")
+        (mine / "rules" / "notes.txt").write_text("not a ruleset")
+        (mine / "plugins" / "a_plugin.js").write_text("// name: a_plugin\n")
+        theirs = _crowler.source_dir() / "rules" / "TheirOwn-ruleset.json"
+        theirs.parent.mkdir(parents=True)
+        theirs.write_text("{\"theirs\": true}")
+
+        _crowler.install_added()
+        self.assertEqual((_crowler.source_dir() / "rules" / "a-ruleset.json").read_text(), "{}")
+        self.assertEqual((_crowler.source_dir() / "plugins" / "a_plugin.js").read_text(), "// name: a_plugin\n")
+        self.assertFalse((_crowler.source_dir() / "rules" / "notes.txt").exists())
+        self.assertEqual(theirs.read_text(), "{\"theirs\": true}")
+        # unchanged files are not written again, so nothing is rebuilt
+        copied = _crowler.source_dir() / "rules" / "a-ruleset.json"
+        before = copied.stat().st_mtime_ns
+        _crowler.install_added()
+        self.assertEqual(copied.stat().st_mtime_ns, before)
+        # a changed one is
+        (mine / "rules" / "a-ruleset.json").write_text("{\"v\": 2}")
+        _crowler.install_added()
+        self.assertEqual(copied.read_text(), "{\"v\": 2}")
+
+    def test_every_library_rule_reads_a_version_with_the_plugin(self):
+        here = HERE.parent / "crowler"
+        plugin = (here / "plugins" / "amass_library_version.js").read_text()
+        self.assertTrue(plugin.startswith("// name: amass_library_version\n"))
+        self.assertIn("// type: vdi_plugin\n", plugin)
+        ruleset = json.loads((here / "rules" / "amass-libraries-ruleset.json").read_text())
+        rules = [r for g in ruleset["rule_groups"] for r in g["detection_rules"]]
+        self.assertGreaterEqual(len(rules), 4)
+        keys = [r["object_name"] for r in rules]
+        self.assertEqual(len(keys), len(set(keys)), "a library has two rules")
+        self.assertEqual(len({r["rule_name"] for r in rules}), len(rules))
+        for r in rules:
+            # the key Amass's catalog names the product by: lower case, no spaces
+            self.assertRegex(r["object_name"], r"^[a-z][a-z0-9_.-]*$")
+            self.assertTrue(r["plugin_calls"], r["rule_name"])
+            for call in r["plugin_calls"]:
+                self.assertEqual(call["plugin_name"], "amass_library_version")
+                args = call["plugin_args"]
+                self.assertEqual([a["parameter_name"] for a in args], ["path"])
+                # what the plugin accepts as a path: property names and dots
+                self.assertRegex(args[0]["parameter_value"], r"^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*){0,5}$")
 
 
 class Browsers(Rooted):
