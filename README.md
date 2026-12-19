@@ -81,7 +81,7 @@ options:
     url: "http://crowler-api:8080"
     allow_http: true
     sites: 1      # this stack's CROWler crawls one site at a time
-    wait: 45m     # how long one site may take it
+    wait: 25m     # how long one site may take it
 ```
 
 Active enumerations started after that hand the CROWler the sites of the live

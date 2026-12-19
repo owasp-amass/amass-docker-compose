@@ -78,25 +78,27 @@ OVERRIDES = [
     ("crawler", "create_event_when_done", "true", "false"),
     # a site's pages come in one answer, which takes longer than a minute
     ("api", "write_timeout", "60", "600"),
-    # the pace: half the wait after each page and between actions, no images
-    # (nothing is read from them), and none of the keyword and meta-tag
-    # extraction, which Amass does not read
-    ("crawler", "delay", '"2"', '"1"'),
-    ("crawler", "interval", '"2"', '"1"'),
+    # the pace: no images (nothing is read from them), and none of the
+    # keyword and meta-tag extraction, which Amass does not read. The waits
+    # (delay, interval) are left alone: the CROWler waits 3 seconds at least
+    # whatever they say.
     ("crawler", "request_images", "true", "false"),
     ("crawler", "collect_keywords", "true", "false"),
     ("crawler", "collect_metatags", "true", "false"),
-    # the reach of Amass's built-in crawler: as deep, and as many pages a site
+    # the reach: as deep as Amass's built-in crawler, and no cap on a site's
+    # pages. The CROWler cuts each level's links to what is left of the cap
+    # before it leaves out the ones it has read, so that a cap ends a crawl
+    # of a site with a large menu at its first level. A site is bounded by
+    # the CROWler's time for it instead (processing_timeout, 20 minutes),
+    # and Amass keeps what was read by then.
     ("crawler", "max_depth", "3", "5"),
-    ("crawler", "max_links", "100", "200"),
-    # and the time that many pages take; Amass waits a little longer (WAIT)
-    ("crawler", "processing_timeout", '"20 minutes"', '"40 minutes"'),
+    ("crawler", "max_links", "100", "0"),
 ]
 
 # What the crawler section this script adds to config/config.yaml says
 # besides the address: this stack's CROWler crawls one site at a time, and a
-# site may take it as long as OVERRIDES lets it.
-TUNING = (("sites", "1"), ("wait", "45m"))
+# site may take it a little longer than the CROWler's own time for one.
+TUNING = (("sites", "1"), ("wait", "25m"))
 
 HASH = re.compile(r"^argon2id\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$")
 BUILDER = re.compile(r"^FROM\s+(golang\S+)\s+AS\s+builder\s*$", re.IGNORECASE)

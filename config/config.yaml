@@ -355,8 +355,8 @@ options:
   # crowler:
   #   url: "http://crowler-api:8080"   # its General API
   #   allow_http: true    # plain HTTP, here on the stack's own network
-  #   wait: 45m           # how long one site's crawl may take before the
-  #                       # built-in crawler takes the site back (1m to 6h)
+  #   wait: 25m           # how long one site's crawl may take (1m to 6h);
+  #                       # the pages read by then are kept
   #   sites: 1            # how many sites it is given at once (1 to 16);
   #                       # this stack's CROWler crawls one at a time
   # document_reads: how many documents (PDF and Office files) a run reads at

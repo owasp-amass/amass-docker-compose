@@ -80,11 +80,8 @@ class Configuration(unittest.TestCase):
         out = _crowler.configuration(BASE)
         changed = [(a, b) for a, b in zip(BASE.split("\n"), out.split("\n")) if a != b]
         self.assertEqual(changed, [
-            ('  interval: "2"', '  interval: "1"'),
-            ('  processing_timeout: "20 minutes"', '  processing_timeout: "40 minutes"'),
             ("  max_depth: 3", "  max_depth: 5"),
-            ("  max_links: 100", "  max_links: 200"),
-            ('  delay: "2"', '  delay: "1"'),
+            ("  max_links: 100", "  max_links: 0"),
             ("  request_images: true", "  request_images: false"),
             ("  collect_content: true", "  collect_content: false"),
             ("  collect_keywords: true", "  collect_keywords: false"),
@@ -251,7 +248,7 @@ class Configured(Rooted):
         # the new lines sit under options, indented as the options there are
         added = [line for line in after.split("\n") if line not in before.split("\n")]
         self.assertEqual(added[2:], ["    crowler:", '        url: "http://crowler-api:8080"',
-                                     "        allow_http: true", "        sites: 1", "        wait: 45m"])
+                                     "        allow_http: true", "        sites: 1", "        wait: 25m"])
         self.assertTrue(all(line.startswith("    # ") for line in added[:2]))
         at = after.split("\n").index("    crowler:")
         self.assertEqual(after.split("\n")[at - 3], "options:   # how a run behaves")
@@ -291,13 +288,13 @@ class Configured(Rooted):
         self.assertTrue(self.config.read_text().endswith(
             'options:\n  # The CROWler beside this stack, the heavier web crawler. Added by\n'
             '  # ./scripts/up --crowler; remove these lines to stop using it.\n'
-            '  crowler:\n    url: "http://crowler-api:8080"\n    allow_http: true\n    sites: 1\n    wait: 45m\n'))
+            '  crowler:\n    url: "http://crowler-api:8080"\n    allow_http: true\n    sites: 1\n    wait: 25m\n'))
         self.assertTrue(self.config.read_text().startswith("scope:\n  domains:\n    - example.com\n\noptions:\n"))
 
         self.config.write_text("options:\nscope:\n  domains: []\n")
         _crowler.configure()
         self.assertIn('options:\n  # The CROWler', self.config.read_text())
-        self.assertTrue(self.config.read_text().endswith("    wait: 45m\nscope:\n  domains: []\n"))
+        self.assertTrue(self.config.read_text().endswith("    wait: 25m\nscope:\n  domains: []\n"))
 
     def test_options_on_one_line_are_not_rewritten(self):
         one_line = "options: {active: true}\n"
