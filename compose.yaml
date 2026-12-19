@@ -730,14 +730,16 @@ services:
   crowler-vdi:
     profiles: [crowler]
     image: ${CROWLER_VDI_IMAGE:-zfpsystems/crowler-vdi:latest}
-    container_name: ${AMASS_NAMESPACE:-amass}-crowler-vdi
-    networks:
-      crowler:
-        # the name the CROWler's configuration reaches its browser by
-        aliases: [crowler-vdi-1]
+    # One container for each browser: the CROWler crawls as many sites at
+    # once as it has browsers. Each is reached by its container's name,
+    # <project>-crowler-vdi-<n>, which scripts/_crowler.py writes into the
+    # CROWler's configuration; so the service names no container itself.
+    deploy:
+      replicas: ${CROWLER_BROWSERS:-4}
+    networks: [crowler]
+    # a ceiling on /dev/shm, not memory set aside: the CROWler's maintainer's
     shm_size: "2g"
     environment:
-      INSTANCE_ID: "1"
       SE_SCREEN_WIDTH: "1920"
       SE_SCREEN_HEIGHT: "1080"
       SE_SCREEN_DEPTH: "24"
@@ -745,7 +747,7 @@ services:
       SE_REJECT_UNSUPPORTED_CAPS: "true"
       SE_NODE_ENABLE_CDP: "true"
       SE_ENABLE_TRACING: "false"
-      MICROSERVICE_NAME: crowler-vdi-1
+      MICROSERVICE_NAME: crowler-vdi
     restart: unless-stopped
 
   crowler-engine:
@@ -758,7 +760,7 @@ services:
     networks: [crowler]
     environment: &crowler-env
       INSTANCE_ID: "1"
-      SELENIUM_HOST: crowler-vdi-1
+      SELENIUM_HOST: ${AMASS_NAMESPACE:-amass}-crowler-vdi-1
       # what the CROWler's configuration reads from the environment
       DOCKER_DB_HOST: crowler-db
       CROWLER_DB_USER: crowler

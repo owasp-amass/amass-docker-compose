@@ -50,6 +50,15 @@ PROFILE = "crowler"
 # The services of the profile, in the order they are started.
 DATABASE = "crowler-db"
 SERVICES = ["crowler-vdi", "crowler-engine", "crowler-api"]
+
+# The CROWler crawls as many sites at once as it has browsers. CROWLER_BROWSERS
+# in .env or the environment says how many: compose.yaml runs that many
+# containers of its crowler-vdi service, and the CROWler's configuration gets
+# an entry for each.
+DEFAULT_BROWSERS = 4
+MAX_BROWSERS = 8
+# the name of the one browser the maintainer's configuration is written for
+FIRST_BROWSER = "crowler-vdi-1"
 BUILT = ["crowler-engine", "crowler-api"]
 
 # The CROWler's database and the role its services use, as its integration
@@ -96,9 +105,14 @@ OVERRIDES = [
 ]
 
 # What the crawler section this script adds to config/config.yaml says
-# besides the address: this stack's CROWler crawls one site at a time, and a
-# site may take it a little longer than the CROWler's own time for one.
-TUNING = (("sites", "1"), ("wait", "25m"))
+# besides the address: a site's crawl may take a little longer than the
+# CROWler's own time for one. It names no number of sites: Amass hands the
+# CROWler every site as it finds it, and the CROWler queues them.
+TUNING = (("wait", "25m"),)
+
+# What earlier versions of this script wrote into that section and this one
+# takes back: the line is replaced by the value here, or removed for None.
+RETIRED = {("sites", "1"): None, ("wait", "45m"): "25m"}
 
 HASH = re.compile(r"^argon2id\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+$")
 BUILDER = re.compile(r"^FROM\s+(golang\S+)\s+AS\s+builder\s*$", re.IGNORECASE)
@@ -208,13 +222,63 @@ def override(text: str, section: str, key: str, old: str, new: str) -> str:
     return "\n".join(lines)
 
 
-def configuration(base: str) -> str:
+def browsers() -> int:
+    """How many browsers the CROWler crawls with (CROWLER_BROWSERS)."""
+    raw = lifecycle.resolve_setting("CROWLER_BROWSERS", str(DEFAULT_BROWSERS)).strip()
+    if not raw.isdigit() or not 1 <= int(raw) <= MAX_BROWSERS:
+        lifecycle.fail(f"CROWLER_BROWSERS is {raw!r}. It is how many browsers the CROWler crawls with, "
+                       f"a whole number from 1 to {MAX_BROWSERS}.")
+    return int(raw)
+
+
+def browser_hosts(count: int) -> list:
+    """The names the CROWler reaches its browsers by: those of the containers
+    Compose runs for the crowler-vdi service, <project>-crowler-vdi-<n>."""
+    project = lifecycle.resolve_setting("AMASS_NAMESPACE", "amass").strip() or "amass"
+    return [f"{project}-crowler-vdi-{n}" for n in range(1, count + 1)]
+
+
+def with_browsers(text: str, hosts: list) -> str:
+    """Returns the configuration with one entry in its vdi section for each
+    of hosts: the maintainer's one entry, reached at the first host, and a
+    copy of it for each further host under a name of its own. It fails when
+    the section is not the one entry that this was written for."""
+    lines = text.split("\n")
+    starts = [i for i, line in enumerate(lines) if re.match(r"^vdi:\s*(#.*)?$", line)]
+    if len(starts) != 1:
+        raise ValueError(f"vdi: found {len(starts)} times as a top-level section, expected once")
+    end = next((i for i in range(starts[0] + 1, len(lines)) if re.match(r"^[^\s#]", lines[i])), len(lines))
+    items = [i for i in range(starts[0] + 1, end) if re.match(r"^  - ", lines[i])]
+    if len(items) != 1:
+        raise ValueError(f"vdi: holds {len(items)} entries, expected the one for {FIRST_BROWSER}")
+    last = max(i for i in range(items[0], end) if lines[i].strip() and not lines[i].strip().startswith("#"))
+    host = re.compile(r"^(\s+host:\s*)" + re.escape(FIRST_BROWSER) + r"\s*$")
+    name = re.compile(r"^(\s+name:\s*)" + re.escape(FIRST_BROWSER) + r"\s*$")
+    entry = lines[items[0]:last + 1]
+    if sum(1 for line in entry if host.match(line)) != 1 or sum(1 for line in entry if name.match(line)) != 1:
+        raise ValueError(f"vdi: its entry does not name {FIRST_BROWSER} as its host and its name")
+
+    def named(n: int, source: list) -> list:
+        # the entry for the nth browser: its host, and its name in the
+        # maintainer's form
+        return [name.sub(lambda m: f"{m.group(1)}crowler-vdi-{n}", host.sub(lambda m: m.group(1) + hosts[n - 1], line))
+                for line in source]
+
+    settings = [line for line in entry if line.strip() and not line.strip().startswith("#")]
+    more = []
+    for n in range(2, len(hosts) + 1):
+        more += named(n, settings)
+    return "\n".join(lines[:items[0]] + named(1, entry) + more + lines[last + 1:])
+
+
+def configuration(base: str, hosts: list) -> str:
     """The CROWler's config.yaml: the maintainer's configuration for Amass
-    with OVERRIDES applied."""
+    with OVERRIDES applied, a browser entry for each of hosts, and as many
+    sites crawled at once as there are browsers."""
     text = base
-    for section, key, old, new in OVERRIDES:
+    for section, key, old, new in OVERRIDES + [("crawler", "max_sources", "1", str(len(hosts)))]:
         text = override(text, section, key, old, new)
-    return text
+    return with_browsers(text, hosts)
 
 
 def write_configuration() -> None:
@@ -224,7 +288,7 @@ def write_configuration() -> None:
     if not base.is_file():
         lifecycle.fail(f"the CROWler's configuration for Amass has no config.yaml ({base})")
     try:
-        text = configuration(base.read_text())
+        text = configuration(base.read_text(), browser_hosts(browsers()))
     except ValueError as err:
         lifecycle.fail(f"{err}. CROWLER_CONFIG_SHA names a configuration this stack was not written for.")
     target = source_dir() / "config.yaml"
@@ -393,7 +457,9 @@ def section(indent: str):
 def tuned(text: str) -> str:
     """Returns a configuration whose crowler section, when it is the one
     this script added, has each setting of TUNING that it does not set
-    itself. Any other configuration is returned as it is."""
+    itself, and none of the lines an earlier version of the script wrote
+    that this one takes back (RETIRED). Any other setting of the section,
+    and any other configuration, is returned as it is."""
     lines = text.split("\n")
     for i, line in enumerate(lines):
         if line.strip() != MARKER or i + 1 >= len(lines) or not CONFIG_LINE.match(lines[i + 1]):
@@ -406,9 +472,17 @@ def tuned(text: str) -> str:
         if not block:
             return text
         indent = re.match(r"^(\s*)", block[0]).group(1)
+        kept = []
+        for b in block:
+            setting = re.match(r"^\s+(\w+):\s*(\S+)\s*$", b)
+            if setting and setting.groups() in RETIRED:
+                if RETIRED[setting.groups()] is not None:
+                    kept.append(f"{indent}{setting.group(1)}: {RETIRED[setting.groups()]}")
+                continue
+            kept.append(b)
         missing = [f"{indent}{key}: {value}" for key, value in TUNING
-                   if not any(re.match(r"^\s+" + key + r":", b) for b in block)]
-        return "\n".join(lines[:end] + missing + lines[end:])
+                   if not any(re.match(r"^\s+" + key + r":", b) for b in kept)]
+        return "\n".join(lines[:i + 2] + kept + missing + lines[end:])
     return text
 
 
@@ -421,8 +495,9 @@ def configure() -> None:
         text = config.read_text()
         if tuned(text) != text:
             config.write_text(tuned(text))
-            print("The CROWler is running. The crowler section this script added to config/config.yaml now has "
-                  + " and ".join(f"{key}: {value}" for key, value in TUNING) + ".")
+            print("The CROWler is running. The crowler section this script added to config/config.yaml was "
+                  "brought up to date: " + " and ".join(f"{key}: {value}" for key, value in TUNING)
+                  + ", and no cap on the sites handed over.")
             return
         print("The CROWler is running. config/config.yaml already has a crowler section, left as it is.")
         return
@@ -458,7 +533,7 @@ def start(base) -> None:
     print("Starting the CROWler's database...")
     lifecycle.run(base + ["up", "-d", "--wait", "--wait-timeout", "300", DATABASE], check=True)
     ensure_account(base, project)
-    print("Starting the CROWler's browser, engine and API...")
+    print(f"Starting the CROWler's engine and API, and its {browsers()} browsers (CROWLER_BROWSERS)...")
     lifecycle.run(base + ["up", "-d", "--wait", "--wait-timeout", "600"] + SERVICES, check=True)
     configure()
 

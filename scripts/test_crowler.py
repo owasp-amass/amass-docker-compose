@@ -2,6 +2,7 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the CROWler's preparation: python3 -m unittest scripts/test_crowler.py"""
+import io
 import json
 import subprocess
 import sys
@@ -26,7 +27,9 @@ crawler:
   max_depth: 3
   # Limit links per page
   max_links: 100
+  max_sources: 1
   #max_links: 0
+  #max_sources: 0
   delay: "2"
   request_images: true
   # keep page text
@@ -44,6 +47,19 @@ api:
     write_timeout: 5
 events:
   write_timeout: 30
+# Provide 1+ entries
+vdi:
+  # chrome | chromium | firefox
+  - type: chrome
+    # the browser's container
+    host: crowler-vdi-1
+    port: 4444
+    name: crowler-vdi-1
+    proxy_url: ""
+    # Optional: a proxy
+
+images:
+  enabled: false
 """
 
 HASH = "argon2id$c2FsdHNhbHQ$aGFzaGhhc2hoYXNo"
@@ -66,7 +82,7 @@ class Rooted(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         for key in ("CROWLER_POSTGRES_PASSWORD", "CROWLER_DB_PASSWORD", "CROWLER_HMAC_SECRET",
-                    "CROWLER_SRC_SHA", "CROWLER_CONFIG_SHA"):
+                    "CROWLER_SRC_SHA", "CROWLER_CONFIG_SHA", "CROWLER_BROWSERS", "AMASS_NAMESPACE"):
             _crowler.os.environ.pop(key, None)
 
     def env(self):
@@ -76,12 +92,28 @@ class Rooted(unittest.TestCase):
 
 
 class Configuration(unittest.TestCase):
+    HOSTS = ["amass-crowler-vdi-1", "amass-crowler-vdi-2", "amass-crowler-vdi-3"]
+
     def test_changes_only_the_named_settings(self):
-        out = _crowler.configuration(BASE)
-        changed = [(a, b) for a, b in zip(BASE.split("\n"), out.split("\n")) if a != b]
+        out = _crowler.configuration(BASE, self.HOSTS).split("\n")
+        # the further browsers' entries are added lines, after the first
+        # entry's last setting and before what follows the section
+        more = []
+        for n in (2, 3):
+            more += ["  - type: chrome", f"    host: amass-crowler-vdi-{n}", "    port: 4444",
+                     f"    name: crowler-vdi-{n}", '    proxy_url: ""']
+        at = out.index('    proxy_url: ""') + 1
+        self.assertEqual(out[at:at + len(more)], more)
+        self.assertEqual(out[at + len(more):at + len(more) + 4],
+                         ["    # Optional: a proxy", "", "images:", "  enabled: false"])
+        # the rest stays in place
+        out = out[:at] + out[at + len(more):]
+        self.assertEqual(len(out), len(BASE.split("\n")))
+        changed = [(a, b) for a, b in zip(BASE.split("\n"), out) if a != b]
         self.assertEqual(changed, [
             ("  max_depth: 3", "  max_depth: 5"),
             ("  max_links: 100", "  max_links: 0"),
+            ("  max_sources: 1", "  max_sources: 3"),
             ("  request_images: true", "  request_images: false"),
             ("  collect_content: true", "  collect_content: false"),
             ("  collect_keywords: true", "  collect_keywords: false"),
@@ -89,9 +121,25 @@ class Configuration(unittest.TestCase):
             ("  collect_events: false   # the browser's log", "  collect_events: true   # the browser's log"),
             ("  create_event_when_done: true", "  create_event_when_done: false"),
             ("  write_timeout: 60", "  write_timeout: 600"),
+            # the first browser is reached by its container's name too
+            ("    host: crowler-vdi-1", "    host: amass-crowler-vdi-1"),
         ])
-        # a configuration already changed is left as it is
-        self.assertEqual(_crowler.configuration(out), out)
+
+    def test_one_browser_is_the_maintainers_entry_at_its_container(self):
+        out = _crowler.configuration(BASE, self.HOSTS[:1])
+        self.assertEqual(len(out.split("\n")), len(BASE.split("\n")))
+        self.assertIn("  max_sources: 1\n", out)
+        self.assertEqual(out.count("  - type: chrome"), 1)
+        self.assertIn("    host: amass-crowler-vdi-1\n", out)
+
+    def test_refuses_browsers_it_was_not_written_for(self):
+        for spoiled, want in (
+                (BASE.replace("vdi:\n", "browsers:\n"), "0 times"),
+                (BASE.replace("    host: crowler-vdi-1", "    host: localhost"), "does not name"),
+                (BASE.replace('    proxy_url: ""', '    proxy_url: ""\n  - type: firefox'), "2 entries")):
+            with self.assertRaises(ValueError) as raised:
+                _crowler.with_browsers(spoiled, self.HOSTS)
+            self.assertIn(want, str(raised.exception))
 
     def test_refuses_a_configuration_it_was_not_written_for(self):
         for spoiled, want in (
@@ -99,12 +147,29 @@ class Configuration(unittest.TestCase):
                 (BASE.replace("  collect_events: false   # the browser's log\n", ""), "0 times"),
                 (BASE.replace("  port: 8080", "  port: 8080\n  write_timeout: 60"), "2 times")):
             with self.assertRaises(ValueError) as caught:
-                _crowler.configuration(spoiled)
+                _crowler.configuration(spoiled, self.HOSTS)
             self.assertIn(want, str(caught.exception))
 
     def test_the_pinned_commits_are_whole(self):
         for sha in (_crowler.CROWLER_SHA, _crowler.INTEGRATION_SHA):
             self.assertRegex(sha, r"^[0-9a-f]{40}$")
+
+
+class Browsers(Rooted):
+    def test_the_count_is_a_setting(self):
+        self.assertEqual(_crowler.browsers(), 4)
+        self.assertEqual(_crowler.browser_hosts(2), ["amass-crowler-vdi-1", "amass-crowler-vdi-2"])
+        (self.root / ".env").write_text("CROWLER_BROWSERS=6\nAMASS_NAMESPACE=lab\n")
+        self.assertEqual(_crowler.browsers(), 6)
+        # the containers Compose runs for the service, under the project's name
+        self.assertEqual(_crowler.browser_hosts(2), ["lab-crowler-vdi-1", "lab-crowler-vdi-2"])
+
+    def test_a_count_out_of_range_is_refused(self):
+        for bad in ("0", "9", "two", "-1", "1.5"):
+            (self.root / ".env").write_text(f"CROWLER_BROWSERS={bad}\n")
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as said, self.assertRaises(SystemExit):
+                _crowler.browsers()
+            self.assertIn("from 1 to 8", said.getvalue(), bad)
 
 
 class Flags(unittest.TestCase):
@@ -248,7 +313,7 @@ class Configured(Rooted):
         # the new lines sit under options, indented as the options there are
         added = [line for line in after.split("\n") if line not in before.split("\n")]
         self.assertEqual(added[2:], ["    crowler:", '        url: "http://crowler-api:8080"',
-                                     "        allow_http: true", "        sites: 1", "        wait: 25m"])
+                                     "        allow_http: true", "        wait: 25m"])
         self.assertTrue(all(line.startswith("    # ") for line in added[:2]))
         at = after.split("\n").index("    crowler:")
         self.assertEqual(after.split("\n")[at - 3], "options:   # how a run behaves")
@@ -263,14 +328,20 @@ class Configured(Rooted):
     def test_the_section_it_added_earlier_is_tuned(self):
         # as an earlier version of the script added it, with one setting the
         # user has since chosen
-        earlier = ("options:\n  # The CROWler beside this stack, the heavier web crawler. Added by\n"
-                   "  # ./scripts/up --crowler; remove these lines to stop using it.\n"
-                   "  crowler:\n    url: \"http://crowler-api:8080\"\n    allow_http: true\n    wait: 2h\n"
-                   "  active: true\n")
-        self.config.write_text(earlier)
-        _crowler.configure()
-        self.assertEqual(self.config.read_text(), earlier.replace("    wait: 2h\n", "    wait: 2h\n    sites: 1\n"))
-        self.assertIn("sites: 1", self.said())
+        head = ("options:\n  # The CROWler beside this stack, the heavier web crawler. Added by\n"
+                "  # ./scripts/up --crowler; remove these lines to stop using it.\n"
+                "  crowler:\n    url: \"http://crowler-api:8080\"\n    allow_http: true\n")
+        for was, now in (
+                # what earlier versions wrote is taken back
+                ("    sites: 1\n    wait: 45m\n", "    wait: 25m\n"),
+                ("", "    wait: 25m\n"),
+                # what the user has chosen since is kept
+                ("    sites: 1\n    wait: 2h\n", "    wait: 2h\n"),
+                ("    sites: 4\n    wait: 45m\n", "    sites: 4\n    wait: 25m\n")):
+            self.config.write_text(head + was + "  active: true\n")
+            _crowler.configure()
+            self.assertEqual(self.config.read_text(), head + now + "  active: true\n", was)
+            self.assertIn("brought up to date", self.said())
         # and then left as it is
         after = self.config.read_text()
         _crowler.configure()
@@ -288,7 +359,7 @@ class Configured(Rooted):
         self.assertTrue(self.config.read_text().endswith(
             'options:\n  # The CROWler beside this stack, the heavier web crawler. Added by\n'
             '  # ./scripts/up --crowler; remove these lines to stop using it.\n'
-            '  crowler:\n    url: "http://crowler-api:8080"\n    allow_http: true\n    sites: 1\n    wait: 25m\n'))
+            '  crowler:\n    url: "http://crowler-api:8080"\n    allow_http: true\n    wait: 25m\n'))
         self.assertTrue(self.config.read_text().startswith("scope:\n  domains:\n    - example.com\n\noptions:\n"))
 
         self.config.write_text("options:\nscope:\n  domains: []\n")

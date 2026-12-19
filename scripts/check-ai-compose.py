@@ -155,7 +155,14 @@ def main():
         svc = services[name]
         assert svc.get("profiles") == ["crowler"], f"{name} must be in the crowler profile only"
         assert not svc.get("ports"), f"{name} must publish no port"
-        assert svc.get("container_name") == f"{project}-{name}", name
+        # the browsers are as many containers as CROWLER_BROWSERS says, each
+        # reached by the name Compose gives it, so the service names none
+        if name == "crowler-vdi":
+            assert not svc.get("container_name"), "crowler-vdi runs as several containers and must name none"
+            assert svc.get("deploy", {}).get("replicas") in range(1, 9), (
+                "crowler-vdi must run from 1 to 8 browsers (CROWLER_BROWSERS)")
+        else:
+            assert svc.get("container_name") == f"{project}-{name}", name
         on_stack = "amass" in svc.get("networks", {})
         assert on_stack == (name == "crowler-api"), f"{name}: only the CROWler's API joins the stack's network"
         assert "crowler" in svc.get("networks", {}), f"{name} must be on the CROWler's network"
@@ -167,6 +174,8 @@ def main():
         env = services[name].get("environment", {})
         for key in ("DOCKER_DB_HOST", "CROWLER_DB_USER", "CROWLER_DB_PASSWORD", "CROWLER_INTEGRATION_HMAC_SECRET"):
             assert key in env, f"{name} lacks {key}, which the CROWler's configuration reads"
+    assert "crowler-vdi" in services["crowler-engine"].get("depends_on", {}), (
+        "The CROWler's engine must wait for its browsers")
     assert services["crowler-api"].get("read_only"), "The CROWler's API must run on a read-only filesystem"
     assert not any(name.startswith("crowler") for name in services["engine"].get("depends_on", {})), (
         "The Amass engine must start without the CROWler")
