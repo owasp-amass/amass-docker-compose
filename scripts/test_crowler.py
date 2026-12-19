@@ -155,6 +155,62 @@ class Configuration(unittest.TestCase):
             self.assertRegex(sha, r"^[0-9a-f]{40}$")
 
 
+GO = """package crawler
+
+// LogResponseInfo is a response in the network log.
+type LogResponseInfo struct {
+	Headers    map[string]string `json:"headers,omitempty"` // The headers.
+	StatusCode int               `json:"statusCode"`        // The status code of the response.
+	StatusText string            `json:"statusText"`
+}
+
+// LogRequestInfo is a request in the network log.
+type LogRequestInfo struct {
+	StatusCode int `json:"statusCode"` // not a response's
+}
+"""
+
+
+class Source(Rooted):
+    def test_the_field_of_the_one_struct_is_renamed(self):
+        out = _crowler.retag(GO, "LogResponseInfo", "StatusCode", "statusCode", "status")
+        changed = [(a, b) for a, b in zip(GO.split("\n"), out.split("\n")) if a != b]
+        self.assertEqual(changed, [
+            ('\tStatusCode int               `json:"statusCode"`        // The status code of the response.',
+             '\tStatusCode int               `json:"status"`        // The status code of the response.')])
+        # source already changed is left as it is
+        self.assertEqual(_crowler.retag(out, "LogResponseInfo", "StatusCode", "statusCode", "status"), out)
+        # an option after the name is kept
+        self.assertIn('`json:"all,omitempty"`',
+                      _crowler.retag(GO, "LogResponseInfo", "Headers", "headers", "all"))
+
+    def test_source_it_was_not_written_for_is_refused(self):
+        for spoiled, want in (
+                (GO.replace("type LogResponseInfo struct", "type LogAnswerInfo struct"), "not found"),
+                (GO.replace('`json:"statusCode"`        // The', '`json:"code"`        // The'), "read as 'code'"),
+                (GO.replace("\tStatusCode int               `json", "\tStatus int               `json"),
+                 "found 0 times")):
+            with self.assertRaises(ValueError) as raised:
+                _crowler.retag(spoiled, "LogResponseInfo", "StatusCode", "statusCode", "status")
+            self.assertIn(want, str(raised.exception))
+
+    def test_the_checkout_is_patched_once(self):
+        target = _crowler.source_dir() / "pkg" / "crawler" / "types.go"
+        target.parent.mkdir(parents=True)
+        target.write_text(GO)
+        _crowler.patch_source()
+        patched = target.read_text()
+        self.assertEqual(patched.count('`json:"status"`'), 1)
+        self.assertEqual(patched.count('`json:"statusCode"`'), 1)   # the request's is left
+        _crowler.patch_source()
+        self.assertEqual(target.read_text(), patched)
+        # source without the file, or with another struct, stops the start
+        target.write_text("package crawler\n")
+        with mock.patch("sys.stderr", new_callable=io.StringIO) as said, self.assertRaises(SystemExit):
+            _crowler.patch_source()
+        self.assertIn("CROWLER_SRC_SHA", said.getvalue())
+
+
 class Browsers(Rooted):
     def test_the_count_is_a_setting(self):
         self.assertEqual(_crowler.browsers(), 4)

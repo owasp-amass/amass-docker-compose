@@ -67,7 +67,7 @@ browser, so it also finds what a site builds with JavaScript. It is opt-in:
 
 The first run takes several minutes. It:
 
-* fetches the CROWler's source, and its maintainer's configuration for Amass, at pinned commits into `data/crowler`, and changes a few of that configuration's settings (listed in `scripts/_crowler.py`): what the CROWler keeps of a page, its pace, and how deep and how many pages a site it reads;
+* fetches the CROWler's source, and its maintainer's configuration for Amass, at pinned commits into `data/crowler`, and changes a few of that configuration's settings (listed in `scripts/_crowler.py`): what the CROWler keeps of a page, and how deep and how many pages a site it reads. It also corrects one field name in the source before building it (`SOURCE_PATCHES` in the same script), without which the CROWler keeps no page's HTTP status;
 * builds the CROWler's engine and API from that source, and starts them with a PostgreSQL database and four browsers of their own, so that four sites are crawled at once: seven more containers. `CROWLER_BROWSERS` in `.env` sets another number of browsers, from 1 to 8; each uses a processor core and up to about 2 GB of memory while it crawls;
 * generates the CROWler's passwords in `.env`, gives the CROWler an account for Amass, and stores that account encrypted in the Asset Database, where the engine finds it.
 

@@ -175,7 +175,9 @@ def checkout(repository: str, sha: str, directory: Path) -> None:
     git(directory, "remote", "remove", "origin")
     steps = (("remote", "add", "origin", repository),
              ("fetch", "-q", "--depth", "1", "origin", sha),
-             ("checkout", "-q", "--detach", "FETCH_HEAD"))
+             # the checkout is this script's own: what it changed in the last
+             # commit's files (SOURCE_PATCHES, config.yaml) gives way
+             ("checkout", "-q", "--force", "--detach", "FETCH_HEAD"))
     for step in steps:
         proc = git(directory, *step)
         if proc.returncode:
@@ -192,6 +194,58 @@ def fetch_sources() -> str:
              home() / "integration")
     os.environ["CROWLER_SRC_SHA"] = sha
     return sha
+
+
+# --------------------------------------------------------------------------- #
+# Changes to the CROWler's source
+# --------------------------------------------------------------------------- #
+# Fields of the CROWler's Go structs that are read from JSON under another
+# name than the one their data has, each as the file, the struct, the field,
+# the name it has and the name it is given. They are changed in the checkout
+# before it is built.
+SOURCE_PATCHES = [
+    # The browser's network log names a response's status "status". The
+    # CROWler reads it as "statusCode", so it keeps 0 for every answer, and
+    # Amass stores none of the pages' answers.
+    ("pkg/crawler/types.go", "LogResponseInfo", "StatusCode", "statusCode", "status"),
+]
+
+
+def retag(text: str, struct: str, field: str, old: str, new: str) -> str:
+    """Returns Go source in which the struct's field is read from JSON under
+    the name new in place of old. Source that already reads it under new is
+    returned as it is. It fails when the struct, or the field under one of
+    the two names, is not found: the source is not the one this was written
+    for."""
+    body = re.search(r"(?ms)^type " + re.escape(struct) + r" struct \{\n(.*?)^\}", text)
+    if not body:
+        raise ValueError(f"struct {struct} not found")
+    tagged = re.compile(r'(?m)^(\s+' + re.escape(field) + r'\s+\S+\s+`json:")([^",`]+)((?:,[^"`]*)?"`)')
+    found = tagged.findall(body.group(1))
+    if len(found) != 1:
+        raise ValueError(f"{struct}.{field} found {len(found)} times with a JSON name, expected once")
+    if found[0][1] == new:
+        return text
+    if found[0][1] != old:
+        raise ValueError(f"{struct}.{field} is read as {found[0][1]!r}, expected {old!r}")
+    changed = tagged.sub(lambda m: m.group(1) + new + m.group(3), body.group(1), count=1)
+    return text[:body.start(1)] + changed + text[body.end(1):]
+
+
+def patch_source() -> None:
+    """Applies SOURCE_PATCHES to the CROWler's checkout."""
+    for path, struct, field, old, new in SOURCE_PATCHES:
+        target = source_dir() / path
+        if not target.is_file():
+            lifecycle.fail(f"the CROWler's source has no {path}. "
+                           "CROWLER_SRC_SHA names source this stack was not written for.")
+        text = target.read_text()
+        try:
+            patched = retag(text, struct, field, old, new)
+        except ValueError as err:
+            lifecycle.fail(f"{path}: {err}. CROWLER_SRC_SHA names source this stack was not written for.")
+        if patched != text:
+            target.write_text(patched)
 
 
 # --------------------------------------------------------------------------- #
@@ -517,8 +571,10 @@ def configure() -> None:
 # --------------------------------------------------------------------------- #
 def prepare() -> None:
     """What must be in place before Compose reads the CROWler's services:
-    the sources, the configuration and the secrets."""
+    the sources with this stack's changes, the configuration and the
+    secrets."""
     fetch_sources()
+    patch_source()
     write_configuration()
     ensure_secrets()
 
