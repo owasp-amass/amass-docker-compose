@@ -102,16 +102,19 @@ naming the image, and the Explorer shows the image with that URL's details:
 the top of it, and a link that opens the whole image.
 
 The `images` line above is what turns this on in Amass: a `crowler` section
-of your own without it stores no screenshot. The CROWler never deletes an
-image, and each run takes a new one of every site, so the volume grows with
-use. To empty it, stop the stack and remove the volume:
+of your own without it stores no screenshot.
+
+The CROWler never deletes an image, and each run takes a new one of every
+site. So each `./scripts/up --crowler` removes the screenshots older than 30
+days from the volume. `CROWLER_IMAGE_DAYS` in `.env` sets another number of
+days, and `0` keeps every image. A page marked with an image that is gone is
+shown without one. To empty the volume at once, stop the stack and remove
+it:
 
 ```bash
 ./scripts/down
 docker volume rm amass_crowler-images
 ```
-
-A page marked with an image that is gone is shown without one.
 
 #### Library versions
 

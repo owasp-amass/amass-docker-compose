@@ -92,7 +92,8 @@ class Rooted(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         for key in ("CROWLER_POSTGRES_PASSWORD", "CROWLER_DB_PASSWORD", "CROWLER_HMAC_SECRET",
-                    "CROWLER_SRC_SHA", "CROWLER_CONFIG_SHA", "CROWLER_BROWSERS", "AMASS_NAMESPACE"):
+                    "CROWLER_SRC_SHA", "CROWLER_CONFIG_SHA", "CROWLER_BROWSERS", "CROWLER_IMAGE_DAYS",
+                    "AMASS_NAMESPACE"):
             _crowler.os.environ.pop(key, None)
 
     def env(self):
@@ -304,6 +305,13 @@ class Browsers(Rooted):
                 _crowler.browsers()
             self.assertIn("from 1 to 8", said.getvalue(), bad)
 
+    def test_days_of_screenshots_that_are_no_number_are_refused(self):
+        for bad in ("soon", "-1", "1.5", "99999"):
+            (self.root / ".env").write_text(f"CROWLER_IMAGE_DAYS={bad}\n")
+            with mock.patch("sys.stderr", new_callable=io.StringIO) as said, self.assertRaises(SystemExit):
+                _crowler.image_days()
+            self.assertIn("CROWLER_IMAGE_DAYS", said.getvalue(), bad)
+
 
 class Flags(unittest.TestCase):
     def test_up_takes_the_crowler_either_way(self):
@@ -507,6 +515,35 @@ class Configured(Rooted):
         self.assertIn('options:\n  # The CROWler', self.config.read_text())
         self.assertTrue(self.config.read_text().endswith(
             "    wait: 25m\n    images: /crowler-images\nscope:\n  domains: []\n"))
+
+    def test_old_screenshots_are_removed_at_a_start(self):
+        done = mock.Mock(returncode=0, stderr="")
+        with mock.patch.object(_lifecycle, "run", return_value=done) as run:
+            self.assertEqual(_crowler.image_days(), 30)
+            _crowler.prune_images(["docker", "compose"], _crowler.image_days())
+        cmd = run.call_args.args[0]
+        # in the CROWler's engine container, which owns the images
+        self.assertEqual(cmd[:5], ["docker", "compose", "exec", "-T", "crowler-engine"])
+        # only screenshots, only in the images folder itself, 30 days old or more
+        self.assertEqual(cmd[5:], ["find", "/app/data/images", "-maxdepth", "1", "-type", "f", "-name", "s*-*.png",
+                                   "-mtime", "+29", "-delete"])
+        self.assertEqual(self.said(), "")
+
+        # another number of days, from .env
+        (self.root / ".env").write_text("CROWLER_IMAGE_DAYS=7\n")
+        self.assertEqual(_crowler.prune_command(_crowler.image_days())[-3:], ["-mtime", "+6", "-delete"])
+
+    def test_screenshots_are_all_kept_with_zero_days(self):
+        (self.root / ".env").write_text("CROWLER_IMAGE_DAYS=0\n")
+        with mock.patch.object(_lifecycle, "run") as run:
+            _crowler.prune_images(["docker", "compose"], _crowler.image_days())
+        run.assert_not_called()
+
+    def test_a_start_does_not_fail_over_the_screenshots(self):
+        done = mock.Mock(returncode=1, stderr="warning\nfind: /app/data/images: Permission denied\n")
+        with mock.patch.object(_lifecycle, "run", return_value=done):
+            _crowler.prune_images(["docker", "compose"], 30)
+        self.assertIn("could not be removed: find: /app/data/images: Permission denied", self.said())
 
     def test_options_on_one_line_are_not_rewritten(self):
         one_line = "options: {active: true}\n"

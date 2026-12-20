@@ -61,6 +61,17 @@ MAX_BROWSERS = 8
 FIRST_BROWSER = "crowler-vdi-1"
 BUILT = ["crowler-engine", "crowler-api"]
 
+# The CROWler never removes a screenshot, and takes a new one of each site
+# every run. Each start of the CROWler therefore removes the screenshots
+# older than this many days from the crowler-images volume. A page marked
+# with an image that is gone is shown without one. CROWLER_IMAGE_DAYS in .env
+# or the environment says another number; 0 keeps every image.
+DEFAULT_IMAGE_DAYS = 30
+MAX_IMAGE_DAYS = 3650
+# where the CROWler's engine has the volume, and the service that runs there
+IMAGE_DIR = "/app/data/images"
+ENGINE = "crowler-engine"
+
 # The CROWler's database and the role its services use, as its integration
 # configuration names them.
 DATABASE_NAME = "SitesIndex"
@@ -315,6 +326,39 @@ def browsers() -> int:
         lifecycle.fail(f"CROWLER_BROWSERS is {raw!r}. It is how many browsers the CROWler crawls with, "
                        f"a whole number from 1 to {MAX_BROWSERS}.")
     return int(raw)
+
+
+def image_days() -> int:
+    """How many days the CROWler's screenshots are kept (CROWLER_IMAGE_DAYS);
+    0 keeps them all."""
+    raw = lifecycle.resolve_setting("CROWLER_IMAGE_DAYS", str(DEFAULT_IMAGE_DAYS)).strip()
+    if not raw.isdigit() or int(raw) > MAX_IMAGE_DAYS:
+        lifecycle.fail(f"CROWLER_IMAGE_DAYS is {raw!r}. It is how many days the CROWler's screenshots are kept, "
+                       f"a whole number from 0 (keep them all) to {MAX_IMAGE_DAYS}.")
+    return int(raw)
+
+
+def prune_command(days: int) -> list:
+    """What removes the screenshots older than days days, run in the
+    CROWler's engine container, which owns them: only files of the images
+    folder itself that are named as the CROWler names a screenshot. find
+    counts whole days, and +N is more than N of them."""
+    return ["find", IMAGE_DIR, "-maxdepth", "1", "-type", "f", "-name", "s*-*.png",
+            "-mtime", f"+{days - 1}", "-delete"]
+
+
+def prune_images(base, days: int) -> None:
+    """Removes the CROWler's screenshots older than days days; with 0, none.
+    A start never fails over it: what went wrong is said, and the images
+    stay."""
+    if days < 1:
+        return
+    done = lifecycle.run(base + ["exec", "-T", ENGINE] + prune_command(days), stdout=subprocess.DEVNULL,
+                         stderr=subprocess.PIPE, text=True)
+    if done.returncode:
+        why = (done.stderr or "").strip().splitlines()
+        print(f"The CROWler's screenshots older than {days} days could not be removed"
+              + (f": {why[-1]}" if why else "."))
 
 
 def browser_hosts(count: int) -> list:
@@ -644,6 +688,7 @@ def start(base) -> None:
     """Builds and starts the CROWler. The stack's database must be up: the
     account is stored there."""
     base = base + ["--profile", PROFILE]
+    days = image_days()
     project = lifecycle.compose_config_json(base).get("name", "amass")
     print("Building the CROWler's engine and API from source (the first build takes several minutes)...")
     lifecycle.run(base + ["build"] + BUILT, check=True)
@@ -652,6 +697,7 @@ def start(base) -> None:
     ensure_account(base, project)
     print(f"Starting the CROWler's engine and API, and its {browsers()} browsers (CROWLER_BROWSERS)...")
     lifecycle.run(base + ["up", "-d", "--wait", "--wait-timeout", "600"] + SERVICES, check=True)
+    prune_images(base, days)
     configure()
 
 
