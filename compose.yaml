@@ -376,6 +376,9 @@ services:
       - ./data/state:/data:rw
       # Read-only: vuln-refresh keeps the vulnerability data current.
       - ./data:/amass-data:ro
+      # Read-only: the screenshots the CROWler took, which the Explorer
+      # shows with a page's details (options.crowler.images).
+      - crowler-images:/crowler-images:ro
     ports:
       - "127.0.0.1:${AMASS_MCP_PORT:-18090}:8090"
     # MCP tools only read the Asset Database; they never call the model or
@@ -558,6 +561,10 @@ services:
     volumes:
       - ./data/engine:/.config/amass:rw
       - ./data/state:/data:rw
+      # Read-only: the screenshots the CROWler took. The engine marks a
+      # site's start page with its image when the file is here
+      # (options.crowler.images); it is empty without the CROWler.
+      - crowler-images:/crowler-images:ro
     expose: 
       - "4000"
     deploy:
@@ -780,6 +787,9 @@ services:
       MICROSERVICE_NAME: crowler-engine-1
     volumes:
       - crowler-engine:/app/data
+      # The screenshots it takes of each site's start page, on a volume of
+      # their own that the Amass engine and the Explorer's server read.
+      - crowler-images:/app/data/images
     user: crowler
     depends_on:
       crowler-db: {condition: service_healthy}
@@ -829,3 +839,5 @@ volumes:
   crowler-db:
   crowler-engine:
   crowler-api:
+  # The CROWler's screenshots: written by its engine, read by Amass.
+  crowler-images:

@@ -82,6 +82,7 @@ options:
     url: "http://crowler-api:8080"
     allow_http: true
     wait: 25m     # how long one site may take it
+    images: /crowler-images   # where Amass sees its screenshots
 ```
 
 Active enumerations started after that hand the CROWler the sites of the live
@@ -89,6 +90,28 @@ web hosts in scope, and the built-in crawler takes a site back whenever the
 CROWler cannot crawl it. Nothing of the CROWler listens on your computer:
 only the Amass engine reaches its API. The CROWler's browser sends its
 requests to the sites in scope from this computer, as the engine does.
+
+#### Screenshots
+
+The CROWler takes a screenshot of each site's start page, the whole page as
+its browser drew it, and of no other page. Its engine writes the image to the
+Docker volume `amass_crowler-images`, which the Amass engine and the server
+that draws the Explorer mount read-only at `/crowler-images`. When a site's
+crawl ends, Amass marks the start page's URL with a `screenshot` property
+naming the image, and the Explorer shows the image with that URL's details:
+the top of it, and a link that opens the whole image.
+
+The `images` line above is what turns this on in Amass: a `crowler` section
+of your own without it stores no screenshot. The CROWler never deletes an
+image, and each run takes a new one of every site, so the volume grows with
+use. To empty it, stop the stack and remove the volume:
+
+```bash
+./scripts/down
+docker volume rm amass_crowler-images
+```
+
+A page marked with an image that is gone is shown without one.
 
 #### Library versions
 

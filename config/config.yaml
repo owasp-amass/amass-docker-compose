@@ -364,6 +364,13 @@ options:
   #                       # handed over as it is found; this stack's
   #                       # CROWler crawls as many at once as it has
   #                       # browsers (CROWLER_BROWSERS in .env).
+  #   images: /crowler-images   # the folder, as Amass sees it, where
+  #                       # the CROWler writes its screenshots. Set, a
+  #                       # site's start page is marked with the screenshot
+  #                       # the CROWler took of it, and the Explorer shows
+  #                       # it. /crowler-images is this stack's CROWler's:
+  #                       # the crowler-images volume, which the engine and
+  #                       # the mcp service mount read-only.
   # document_reads: how many documents (PDF and Office files) a run reads at
   # once, from 1 to 16. Requests to one host are still spaced apart
   # (probe_pace_ms), so a higher number does not send a burst to a site.

@@ -179,6 +179,19 @@ def main():
     assert services["crowler-api"].get("read_only"), "The CROWler's API must run on a read-only filesystem"
     assert not any(name.startswith("crowler") for name in services["engine"].get("depends_on", {})), (
         "The Amass engine must start without the CROWler")
+    # its screenshots: written by its engine alone, onto a volume that the
+    # Amass engine and the Explorer's server only read
+    shots = {v.get("target"): v for v in services["crowler-engine"].get("volumes", [])}.get("/app/data/images", {})
+    assert shots.get("source") == "crowler-images" and not shots.get("read_only"), (
+        "The CROWler's engine must write its screenshots to the crowler-images volume")
+    for name in ("engine", "mcp"):
+        seen = [v for v in services[name].get("volumes", []) if v.get("source") == "crowler-images"]
+        assert len(seen) == 1 and seen[0].get("target") == "/crowler-images" and seen[0].get("read_only"), (
+            f"{name} must read the CROWler's screenshots at /crowler-images, and only read them")
+    for name in services:
+        if name not in ("crowler-engine", "engine", "mcp"):
+            assert not any(v.get("source") == "crowler-images" for v in services[name].get("volumes", [])), (
+                f"{name} has no use for the CROWler's screenshots")
 
     print(f"PASS: project={project}, network={network}")
     print("PASS: collector, engine, classifier, model checker, MCP and Ollama declared")

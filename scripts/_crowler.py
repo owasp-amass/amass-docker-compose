@@ -102,13 +102,22 @@ OVERRIDES = [
     # and Amass keeps what was read by then.
     ("crawler", "max_depth", "3", "5"),
     ("crawler", "max_links", "100", "0"),
+    # a screenshot of each site's start page, and of no other page: the
+    # CROWler's engine writes it to its image storage (./data/images), which
+    # compose.yaml keeps on the crowler-images volume that Amass reads
+    ("crawler", "source_screenshot", "false", "true"),
 ]
+
+# Where the Amass engine and the Explorer's server see the CROWler's
+# screenshots: the crowler-images volume as compose.yaml mounts it for them.
+IMAGES = "/crowler-images"
 
 # What the crawler section this script adds to config/config.yaml says
 # besides the address: a site's crawl may take a little longer than the
-# CROWler's own time for one. It names no number of sites: Amass hands the
-# CROWler every site as it finds it, and the CROWler queues them.
-TUNING = (("wait", "25m"),)
+# CROWler's own time for one, and where the CROWler's screenshots are. It
+# names no number of sites: Amass hands the CROWler every site as it finds
+# it, and the CROWler queues them.
+TUNING = (("wait", "25m"), ("images", IMAGES))
 
 # What earlier versions of this script wrote into that section and this one
 # takes back: the line is replaced by the value here, or removed for None.

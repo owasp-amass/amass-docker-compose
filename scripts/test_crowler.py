@@ -24,6 +24,9 @@ crawler:
   workers: 3
   interval: "2"
   processing_timeout: "20 minutes"
+  # Save a screenshot per seed/source page
+  source_screenshot: false
+  full_site_screenshot: false
   max_depth: 3
   # Limit links per page
   max_links: 100
@@ -118,6 +121,8 @@ class Configuration(unittest.TestCase):
         self.assertEqual(len(out), len(BASE.split("\n")))
         changed = [(a, b) for a, b in zip(BASE.split("\n"), out) if a != b]
         self.assertEqual(changed, [
+            # the start page of a site, and no other page of it
+            ("  source_screenshot: false", "  source_screenshot: true"),
             ("  max_depth: 3", "  max_depth: 5"),
             ("  max_links: 100", "  max_links: 0"),
             ("  max_sources: 1", "  max_sources: 3"),
@@ -441,7 +446,8 @@ class Configured(Rooted):
         # the new lines sit under options, indented as the options there are
         added = [line for line in after.split("\n") if line not in before.split("\n")]
         self.assertEqual(added[2:], ["    crowler:", '        url: "http://crowler-api:8080"',
-                                     "        allow_http: true", "        wait: 25m"])
+                                     "        allow_http: true", "        wait: 25m",
+                                     "        images: /crowler-images"])
         self.assertTrue(all(line.startswith("    # ") for line in added[:2]))
         at = after.split("\n").index("    crowler:")
         self.assertEqual(after.split("\n")[at - 3], "options:   # how a run behaves")
@@ -459,17 +465,22 @@ class Configured(Rooted):
         head = ("options:\n  # The CROWler beside this stack, the heavier web crawler. Added by\n"
                 "  # ./scripts/up --crowler; remove these lines to stop using it.\n"
                 "  crowler:\n    url: \"http://crowler-api:8080\"\n    allow_http: true\n")
+        shots = "    images: /crowler-images\n"
         for was, now in (
                 # what earlier versions wrote is taken back
-                ("    sites: 1\n    wait: 45m\n", "    wait: 25m\n"),
-                ("", "    wait: 25m\n"),
+                ("    sites: 1\n    wait: 45m\n", "    wait: 25m\n" + shots),
+                ("", "    wait: 25m\n" + shots),
+                # a section written before the CROWler's screenshots were read
+                ("    wait: 25m\n", "    wait: 25m\n" + shots),
                 # what the user has chosen since is kept
-                ("    sites: 1\n    wait: 2h\n", "    wait: 2h\n"),
-                ("    sites: 4\n    wait: 45m\n", "    sites: 4\n    wait: 25m\n")):
+                ("    sites: 1\n    wait: 2h\n", "    wait: 2h\n" + shots),
+                ("    sites: 4\n    wait: 45m\n", "    sites: 4\n    wait: 25m\n" + shots),
+                ("    wait: 25m\n    images: /mnt/shots\n", "    wait: 25m\n    images: /mnt/shots\n")):
             self.config.write_text(head + was + "  active: true\n")
             _crowler.configure()
             self.assertEqual(self.config.read_text(), head + now + "  active: true\n", was)
-            self.assertIn("brought up to date", self.said())
+            if was != now:
+                self.assertIn("brought up to date", self.said())
         # and then left as it is
         after = self.config.read_text()
         _crowler.configure()
@@ -487,13 +498,15 @@ class Configured(Rooted):
         self.assertTrue(self.config.read_text().endswith(
             'options:\n  # The CROWler beside this stack, the heavier web crawler. Added by\n'
             '  # ./scripts/up --crowler; remove these lines to stop using it.\n'
-            '  crowler:\n    url: "http://crowler-api:8080"\n    allow_http: true\n    wait: 25m\n'))
+            '  crowler:\n    url: "http://crowler-api:8080"\n    allow_http: true\n    wait: 25m\n'
+            '    images: /crowler-images\n'))
         self.assertTrue(self.config.read_text().startswith("scope:\n  domains:\n    - example.com\n\noptions:\n"))
 
         self.config.write_text("options:\nscope:\n  domains: []\n")
         _crowler.configure()
         self.assertIn('options:\n  # The CROWler', self.config.read_text())
-        self.assertTrue(self.config.read_text().endswith("    wait: 25m\nscope:\n  domains: []\n"))
+        self.assertTrue(self.config.read_text().endswith(
+            "    wait: 25m\n    images: /crowler-images\nscope:\n  domains: []\n"))
 
     def test_options_on_one_line_are_not_rewritten(self):
         one_line = "options: {active: true}\n"
