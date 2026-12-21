@@ -589,6 +589,7 @@ def up_main(argv=None) -> None:
     # The CROWler's sources, configuration and secrets are put in place
     # before Compose reads its services.
     import _crowler  # noqa: E402  (it imports this module)
+    import _assetdb  # noqa: E402
     crowler = _crowler.resolve_enabled(args.crowler)
     if crowler:
         _crowler.prepare()
@@ -633,6 +634,9 @@ def up_main(argv=None) -> None:
     run(base + ["build", "postal"], check=True)
     run(base + ["up", "-d", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,
         check=True)
+    # each query's time, for amass db query-stats (a database made before
+    # it was added gets the extension here)
+    _assetdb.enable_query_stats(base, run)
     # Keeps the vulnerable lens's data current; it has no health check to wait on.
     run(base + ["up", "-d", "vuln-refresh"], check=True)
 
