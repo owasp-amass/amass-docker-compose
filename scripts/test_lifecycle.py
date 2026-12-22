@@ -96,3 +96,15 @@ class AmassImageName(unittest.TestCase):
                 self.assertEqual(_lifecycle.amass_version("", COMMIT), "dev")
             self.assertEqual(_lifecycle.amass_version(self.checkout('Version = "v5 beta"\n'), "local"), "dev")
             self.assertEqual(_lifecycle.amass_version(self.checkout("package afmt\n"), "local"), "dev")
+
+    def test_the_version_is_kept_for_later_commands(self):
+        import argparse
+        args = argparse.Namespace(branch=None, local=None)
+        with mock.patch.object(_lifecycle, "guard_glued_env_key"), \
+                mock.patch.object(_lifecycle, "resolve_setting", side_effect=lambda k, d="": d), \
+                mock.patch.object(_lifecycle, "resolve_remote_sha", return_value=COMMIT), \
+                mock.patch.object(_lifecycle, "amass_version", return_value="v5.1.3"), \
+                mock.patch.object(_lifecycle, "set_dotenv_values") as kept, \
+                mock.patch.dict("os.environ", {}), mock.patch("builtins.print"):
+            _lifecycle.resolve_revisions(args)
+        kept.assert_called_with({"AMASS_VERSION": "v5.1.3"})

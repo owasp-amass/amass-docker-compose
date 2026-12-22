@@ -8,7 +8,8 @@ name: ${AMASS_NAMESPACE:-amass}
 
 # AI services: use ./scripts/up for single-command startup. The image is
 # named amass:<version>, the version of the Amass source it was built from,
-# which scripts/up reads (AMASS_VERSION); AMASS_IMAGE names it otherwise.
+# which scripts/up reads and keeps in .env (AMASS_VERSION); AMASS_IMAGE names
+# it otherwise.
 x-ai-image: &ai-image
   image: ${AMASS_IMAGE:-amass:${AMASS_VERSION:-dev}}
   networks: [amass]

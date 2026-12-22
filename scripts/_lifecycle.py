@@ -284,6 +284,9 @@ def resolve_revisions(args) -> bool:
 
     os.environ["ASSETDB_SRC_SHA"] = resolve_remote_sha("asset-db", assetdb_ref, "asset-db")
     os.environ["AMASS_VERSION"] = amass_version(local_amass, os.environ["AMASS_SRC_SHA"])
+    # kept in .env, so every later Compose command (bin/amass, scripts/down,
+    # docker compose itself) names the image this start built
+    set_dotenv_values({"AMASS_VERSION": os.environ["AMASS_VERSION"]})
 
     if local_amass:
         print(f"Building LOCAL amass {local_amass} ({local_desc}, branch {local_branch}) "
