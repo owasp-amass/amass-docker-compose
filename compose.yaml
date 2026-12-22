@@ -6,9 +6,11 @@
 # network are named amass (AMASS_NAMESPACE changes the name).
 name: ${AMASS_NAMESPACE:-amass}
 
-# AI services: use ./scripts/up for single-command startup.
+# AI services: use ./scripts/up for single-command startup. The image is
+# named amass:<version>, the version of the Amass source it was built from,
+# which scripts/up reads (AMASS_VERSION); AMASS_IMAGE names it otherwise.
 x-ai-image: &ai-image
-  image: ${AMASS_IMAGE:-amass-ai:dev}
+  image: ${AMASS_IMAGE:-amass:${AMASS_VERSION:-dev}}
   networks: [amass]
   # Lets AMASS_LLM_ENDPOINT=http://host.docker.internal:11434 reach an Ollama
   # running on the host (built in on Docker Desktop; needed on Linux Engine).
@@ -63,6 +65,9 @@ services:
         ASSETDB_SHA: ${ASSETDB_SRC_SHA:-}
         AMASS_UID: ${AMASS_UID:-1000}
         AMASS_GID: ${AMASS_GID:-1000}
+      # the tag says the version; the label says which commit was built
+      labels:
+        org.owasp.amass.commit: ${AMASS_SRC_SHA:-}
     env_file: [./config/logs/syslog.env]
     environment:
       <<: [*ai-provider-env, *engine-api-env]
@@ -476,7 +481,7 @@ services:
     restart: "no"
 
   enum:
-    image: ${AMASS_IMAGE:-amass-ai:dev}
+    image: ${AMASS_IMAGE:-amass:${AMASS_VERSION:-dev}}
     networks:
       - amass
     env_file:
@@ -496,7 +501,7 @@ services:
     entrypoint: /bin/enum
 
   assoc:
-    image: ${AMASS_IMAGE:-amass-ai:dev}
+    image: ${AMASS_IMAGE:-amass:${AMASS_VERSION:-dev}}
     networks:
       - amass
     env_file:
@@ -514,7 +519,7 @@ services:
     entrypoint: /bin/assoc
 
   engine:
-    image: ${AMASS_IMAGE:-amass-ai:dev}
+    image: ${AMASS_IMAGE:-amass:${AMASS_VERSION:-dev}}
     container_name: ${AMASS_NAMESPACE:-amass}-engine
     working_dir: /.config/amass
     networks:

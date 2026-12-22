@@ -65,3 +65,34 @@ class AssetDatabaseImage(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AmassImageName(unittest.TestCase):
+    """The image is named after the version of the Amass source built."""
+
+    def checkout(self, text):
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        path = root / _lifecycle.AMASS_VERSION_FILE
+        path.parent.mkdir(parents=True)
+        path.write_text(text)
+        return str(root)
+
+    def test_a_local_checkouts_version(self):
+        local = self.checkout('package afmt\n\nvar (\n\tVersion = "v5.1.3"\n)\n')
+        self.assertEqual(_lifecycle.amass_version(local, "local"), "v5.1.3")
+
+    def test_a_commits_version(self):
+        resp = mock.MagicMock()
+        resp.__enter__.return_value.read.return_value = b'const x = 1\nvar Version = "v5.2.0"\n'
+        with mock.patch.object(_lifecycle.urllib.request, "urlopen", return_value=resp) as urlopen:
+            self.assertEqual(_lifecycle.amass_version("", COMMIT), "v5.2.0")
+        self.assertIn(f"/owasp-amass/amass/{COMMIT}/internal/afmt/print.go", urlopen.call_args[0][0])
+
+    def test_dev_when_unread_or_unusable(self):
+        with mock.patch("builtins.print"):
+            with mock.patch.object(_lifecycle.urllib.request, "urlopen",
+                                   side_effect=_lifecycle.urllib.error.URLError("offline")):
+                self.assertEqual(_lifecycle.amass_version("", COMMIT), "dev")
+            self.assertEqual(_lifecycle.amass_version(self.checkout('Version = "v5 beta"\n'), "local"), "dev")
+            self.assertEqual(_lifecycle.amass_version(self.checkout("package afmt\n"), "local"), "dev")

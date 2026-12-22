@@ -29,6 +29,8 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 # The repo root is the parent of this scripts/ directory. Every path and every
@@ -196,6 +198,34 @@ def resolve_remote_sha(repository: str, branch: str, name: str) -> str:
     return sha
 
 
+# The file that holds Amass's version, and the version line in it.
+AMASS_VERSION_FILE = "internal/afmt/print.go"
+AMASS_VERSION_LINE = re.compile(r'^\s*(?:var\s+)?Version\s*=\s*"([^"]+)"', re.M)
+# A version usable as an image tag; any other is not used.
+IMAGE_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+
+
+def amass_version(local: str, sha: str) -> str:
+    """The version of the Amass source being built, read from its own
+    afmt.Version: the local checkout's, or the resolved commit's. The image
+    is named amass:<version> (compose.yaml); "dev" when it cannot be read."""
+    try:
+        if local:
+            text = Path(local, AMASS_VERSION_FILE).read_text()
+        else:
+            url = f"https://raw.githubusercontent.com/owasp-amass/amass/{sha}/{AMASS_VERSION_FILE}"
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                text = resp.read().decode("utf-8", "replace")
+    except (OSError, urllib.error.URLError) as err:
+        print(f"Amass's version was not read ({err}); the image is named amass:dev")
+        return "dev"
+    found = AMASS_VERSION_LINE.search(text)
+    if not found or not IMAGE_TAG.fullmatch(found.group(1)):
+        print(f"{AMASS_VERSION_FILE} names no version usable as a tag; the image is named amass:dev")
+        return "dev"
+    return found.group(1)
+
+
 def guard_glued_env_key() -> None:
     """Refuse a .env whose AMASS_AI_* key was appended without a leading newline."""
     path = dotenv_path()
@@ -253,13 +283,15 @@ def resolve_revisions(args) -> bool:
         os.environ["AMASS_SRC_SHA"] = resolve_remote_sha("amass", amass_ref, "amass")
 
     os.environ["ASSETDB_SRC_SHA"] = resolve_remote_sha("asset-db", assetdb_ref, "asset-db")
+    os.environ["AMASS_VERSION"] = amass_version(local_amass, os.environ["AMASS_SRC_SHA"])
 
     if local_amass:
         print(f"Building LOCAL amass {local_amass} ({local_desc}, branch {local_branch}) "
-              f"with asset-db@{os.environ['ASSETDB_SRC_SHA'][:12]}")
+              f"with asset-db@{os.environ['ASSETDB_SRC_SHA'][:12]} as amass:{os.environ['AMASS_VERSION']}")
         return True
     print(f"Building amass@{os.environ['AMASS_SRC_SHA'][:12]} and "
-          f"asset-db@{os.environ['ASSETDB_SRC_SHA'][:12]} (resolved from feature branches)")
+          f"asset-db@{os.environ['ASSETDB_SRC_SHA'][:12]} (resolved from feature branches) "
+          f"as amass:{os.environ['AMASS_VERSION']}")
     return False
 
 

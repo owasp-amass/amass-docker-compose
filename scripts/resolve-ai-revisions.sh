@@ -76,7 +76,22 @@ else
   AMASS_SRC_SHA="$(_amass_resolve_revision amass "$AMASS_SRC_REF" amass)" || return 1 2>/dev/null || exit 1
 fi
 ASSETDB_SRC_SHA="$(_amass_resolve_revision asset-db "$ASSETDB_SRC_REF" asset-db)" || return 1 2>/dev/null || exit 1
-export AMASS_SRC_SHA ASSETDB_SRC_SHA
+# The image is named amass:<version>, the version in the built source's
+# internal/afmt/print.go; amass:dev when it cannot be read.
+_amass_version_text() {
+  if [[ -n "$AMASS_LOCAL_SRC" ]]; then
+    cat "$AMASS_LOCAL_SRC/internal/afmt/print.go" 2>/dev/null
+  else
+    curl -fsSL --max-time 15 \
+      "https://raw.githubusercontent.com/owasp-amass/amass/$AMASS_SRC_SHA/internal/afmt/print.go" 2>/dev/null
+  fi
+}
+AMASS_VERSION="$(_amass_version_text | sed -nE 's/^[[:space:]]*(var[[:space:]]+)?Version[[:space:]]*=[[:space:]]*"([^"]+)".*/\2/p' | head -n 1)"
+if [[ ! "$AMASS_VERSION" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+  echo "Amass's version was not read; the image is named amass:dev" >&2
+  AMASS_VERSION="dev"
+fi
+export AMASS_SRC_SHA ASSETDB_SRC_SHA AMASS_VERSION
 if [[ -n "$AMASS_LOCAL_SRC" ]]; then
   printf 'Building LOCAL amass %s (%s, branch %s) with asset-db@%.12s\n' \
     "$AMASS_LOCAL_SRC" "$_local_desc" "${_local_branch:-detached}" "$ASSETDB_SRC_SHA"
