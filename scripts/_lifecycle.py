@@ -355,6 +355,27 @@ def ensure_secrets_key() -> None:
         handle.write(key + "\n")
 
 
+# The PostgreSQL version the Asset Database's image is built on (asset-db's
+# Dockerfile). PostgreSQL keeps each version's data in a directory of its own.
+POSTGRES_MAJOR = "18"
+
+
+def check_database_version() -> None:
+    """Stops when the database here was made by another PostgreSQL version:
+    this one would start beside it with an empty database, as if everything
+    collected were gone."""
+    folder = ROOT / "assetdb" / "postgres"
+    try:
+        names = os.listdir(folder) if folder.is_dir() else []
+    except PermissionError:  # before 18 the folder was PostgreSQL's own, closed to others
+        names = ["PG_VERSION"]
+    made_by = sorted(name for name in names if name.isdigit())
+    if POSTGRES_MAJOR not in made_by and (made_by or "PG_VERSION" in names):
+        fail(f"assetdb/postgres was made by {'PostgreSQL ' + ', '.join(made_by) if made_by else 'an older PostgreSQL'}, "
+             f"and this release uses {POSTGRES_MAJOR}, which cannot read it. See "
+             "https://owasp-amass.github.io/docs/docker/troubleshooting/#the-database-was-made-by-another-postgresql")
+
+
 def ensure_database_passwords() -> None:
     """Gives a new Asset Database its passwords, saved in .env, unless they
     are set: PostgreSQL keeps those it was created with, so they are made only
@@ -645,6 +666,7 @@ def up_main(argv=None) -> None:
     if crowler:
         _crowler.prepare()
 
+    check_database_version()
     ensure_database_passwords()
     local_src = resolve_revisions(args)
     base = compose_base(local_src)

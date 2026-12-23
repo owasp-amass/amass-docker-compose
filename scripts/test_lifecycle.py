@@ -157,6 +157,33 @@ class WhatIsBuilt(unittest.TestCase):
                 self.assertRegex(ref, r"^v\d+\.\d+\.\d+$", key)
 
 
+class DatabaseVersion(unittest.TestCase):
+    """A database another PostgreSQL made stops the start; this release would
+    show an empty one beside it."""
+
+    def start(self, *dirs):
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        for name in dirs:
+            (root / "assetdb" / "postgres" / name).mkdir(parents=True)
+        with mock.patch.object(_lifecycle, "ROOT", root), mock.patch("sys.stderr"):
+            _lifecycle.check_database_version()
+
+    def test_none_or_its_own_is_fine(self):
+        self.start()
+        self.start("18")
+        self.start("17", "18")
+
+    def test_another_versions_stops_the_start(self):
+        for name in ("19", "PG_VERSION"):  # the second: how it was kept before 18
+            with self.subTest(name), self.assertRaises(SystemExit):
+                self.start(name)
+
+    def test_a_closed_folder_is_an_older_versions(self):
+        with mock.patch("os.listdir", side_effect=PermissionError), self.assertRaises(SystemExit):
+            self.start("anything")
+
+
 class DatabasePasswords(unittest.TestCase):
     """A new database gets passwords of its own; one that exists keeps its."""
 
