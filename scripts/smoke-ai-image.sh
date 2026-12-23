@@ -3,7 +3,7 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-# Non-destructive feature-image smoke test. Requires Docker, no network
+# Non-destructive test of the Amass image. Requires Docker, no network
 # discovery, no PostgreSQL startup, and no model downloads.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -15,7 +15,8 @@ if ! command -v python3 >/dev/null 2>&1; then
   echo "ERROR: Python 3 is required for static topology verification" >&2
   exit 1
 fi
-source scripts/resolve-ai-revisions.sh
+# the commits to build, as scripts/up finds them
+eval "$(python3 scripts/_lifecycle.py)"
 python3 scripts/check-ai-compose.py
 declare -a files=(-f compose.yaml)
 docker compose "${files[@]}" build ai

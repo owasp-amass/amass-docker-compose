@@ -5,9 +5,7 @@
 """Shared logic for the turnkey, cross-platform ``up`` / ``down`` scripts.
 
 A single Python implementation (like ``ai-connect.py``) so Windows, macOS and
-Linux all start and stop the isolated feature-branch stack the same way. This
-module ports ``ai-up.sh``, ``ai-down.sh`` and ``resolve-ai-revisions.sh``;
-``up.py`` and ``down.py`` are thin front ends over ``up_main`` / ``down_main``.
+Linux all start and stop the stack the same way: ``up.py`` and ``down.py`` are thin front ends over ``up_main`` / ``down_main``.
 
 The toggle is the *LLM* layer, not "AI". The classifier is a model but not an
 LLM: it is cheap and always useful, so it is part of the always-on core. Only
@@ -20,15 +18,15 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -43,7 +41,8 @@ CORE_SERVICES = ["assetdb", "syslog", "postal", "engine", "classifier"]
 # The LLM layer, started only when LLM-powered features are enabled.
 LLM_SERVICES = ["provider-health", "mcp"]
 
-DEFAULT_FEATURE_BRANCH = "feature/ai-investigation-inference"
+# Names the tags of Amass and the Asset Database that are built.
+VERSIONS_FILE = ROOT / "versions.env"
 INTERNAL_OLLAMA = "http://ollama:11434"
 HOST_OLLAMA = "http://host.docker.internal:11434"
 
@@ -83,7 +82,11 @@ def dotenv_path() -> Path:
 
 def read_dotenv_value(key: str) -> str:
     """Return the literal value of ``key`` in .env, or "" (quotes stripped)."""
-    path = dotenv_path()
+    return read_env_file(dotenv_path(), key)
+
+
+def read_env_file(path: Path, key: str) -> str:
+    """Return the literal value of ``key`` in the file, or ""."""
     if not path.exists():
         return ""
     for raw in path.read_text().splitlines():
@@ -168,34 +171,34 @@ def resolve_llm_enabled(args) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# Branch / revision resolution (port of resolve-ai-revisions.sh)
+# What is built: a branch or a tag, resolved to its commit
 # --------------------------------------------------------------------------- #
-def valid_branch(branch: str) -> bool:
+def valid_ref(ref: str) -> bool:
     if not have("git"):
-        fail("git is required to resolve feature-branch revisions")
+        fail("git is required to find the source to build")
     return run(
-        ["git", "check-ref-format", "--branch", branch],
+        ["git", "check-ref-format", "--branch", ref],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ).returncode == 0
 
 
-def resolve_remote_sha(repository: str, branch: str, name: str) -> str:
-    if not valid_branch(branch):
-        fail(f"invalid {name} branch name: {branch}")
+def resolve_remote_sha(repository: str, ref: str) -> str:
+    """The commit a tag or a branch of the repository names. A tag comes
+    first; an annotated one is followed to its commit (^{})."""
+    if not valid_ref(ref):
+        fail(f"invalid {repository} branch or tag name: {ref}")
     url = f"https://github.com/owasp-amass/{repository}.git"
-    proc = run(
-        ["git", "ls-remote", "--exit-code", url, f"refs/heads/{branch}"],
-        capture_output=True, text=True,
-    )
-    if proc.returncode or not proc.stdout.strip():
-        fail(f"cannot resolve {repository} branch {branch}. "
-             "Check network access and branch spelling.")
-    parts = proc.stdout.split()
-    sha = parts[0]
-    ref = parts[1] if len(parts) > 1 else ""
-    if not re.fullmatch(r"[0-9a-f]{40}", sha) or ref != f"refs/heads/{branch}":
-        fail(f"unexpected Git reference returned for {repository}:{branch}")
-    return sha
+    names = [f"refs/tags/{ref}^{{}}", f"refs/tags/{ref}", f"refs/heads/{ref}"]
+    proc = run(["git", "ls-remote", "--exit-code", url] + names, capture_output=True, text=True)
+    found = {}
+    for line in proc.stdout.splitlines():
+        sha, _, name = line.partition("\t")
+        if re.fullmatch(r"[0-9a-f]{40}", sha):
+            found[name] = sha
+    for name in names:
+        if proc.returncode == 0 and name in found:
+            return found[name]
+    fail(f"{repository} has no branch or tag {ref}, or GitHub did not answer")
 
 
 # The file that holds Amass's version, and the version line in it.
@@ -251,14 +254,13 @@ def validate_local_amass(path_str: str) -> str:
 
 
 def resolve_revisions(args) -> bool:
-    """Set the AMASS_AI_* build vars in os.environ. Returns True if local-src."""
+    """Set the build's variables in os.environ. Returns True if local-src."""
     guard_glued_env_key()
 
-    # Branch refs: --branch sets both; else env/.env; else the feature branch.
-    amass_ref = args.branch or resolve_setting("AMASS_SRC_REF", DEFAULT_FEATURE_BRANCH)
-    assetdb_ref = args.branch or resolve_setting("ASSETDB_SRC_REF", DEFAULT_FEATURE_BRANCH)
-    os.environ["AMASS_SRC_REF"] = amass_ref
-    os.environ["ASSETDB_SRC_REF"] = assetdb_ref
+    # --branch names both; else env/.env; else the versions this repository pins
+    amass_ref, assetdb_ref = (
+        args.branch or resolve_setting(key) or read_env_file(VERSIONS_FILE, key)
+        for key in ("AMASS_SRC_REF", "ASSETDB_SRC_REF"))
 
     # Local amass source is FLAG-DRIVEN ONLY: a local build happens only when
     # --local is passed. AMASS_LOCAL_SRC in the environment/.env is not an
@@ -280,9 +282,9 @@ def resolve_revisions(args) -> bool:
         local_branch = (branch.stdout.strip() or "detached")
     else:
         os.environ.pop("AMASS_LOCAL_SRC", None)
-        os.environ["AMASS_SRC_SHA"] = resolve_remote_sha("amass", amass_ref, "amass")
+        os.environ["AMASS_SRC_SHA"] = resolve_remote_sha("amass", amass_ref)
 
-    os.environ["ASSETDB_SRC_SHA"] = resolve_remote_sha("asset-db", assetdb_ref, "asset-db")
+    os.environ["ASSETDB_SRC_SHA"] = resolve_remote_sha("asset-db", assetdb_ref)
     os.environ["AMASS_VERSION"] = amass_version(local_amass, os.environ["AMASS_SRC_SHA"])
     # kept in .env, so every later Compose command (bin/amass, scripts/down,
     # docker compose itself) names the image this start built
@@ -292,8 +294,8 @@ def resolve_revisions(args) -> bool:
         print(f"Building LOCAL amass {local_amass} ({local_desc}, branch {local_branch}) "
               f"with asset-db@{os.environ['ASSETDB_SRC_SHA'][:12]} as amass:{os.environ['AMASS_VERSION']}")
         return True
-    print(f"Building amass@{os.environ['AMASS_SRC_SHA'][:12]} and "
-          f"asset-db@{os.environ['ASSETDB_SRC_SHA'][:12]} (resolved from feature branches) "
+    print(f"Building amass {amass_ref} ({os.environ['AMASS_SRC_SHA'][:12]}) and "
+          f"asset-db {assetdb_ref} ({os.environ['ASSETDB_SRC_SHA'][:12]}) "
           f"as amass:{os.environ['AMASS_VERSION']}")
     return False
 
@@ -351,6 +353,19 @@ def ensure_secrets_key() -> None:
     fd = os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as handle:
         handle.write(key + "\n")
+
+
+def ensure_database_passwords() -> None:
+    """Gives a new Asset Database its passwords, saved in .env, unless they
+    are set: PostgreSQL keeps those it was created with, so they are made only
+    before it exists. The Amass services read theirs from .env too."""
+    if any((ROOT / "assetdb" / "postgres").glob("*")):
+        return
+    made = {key: secrets.token_urlsafe(24) for key in ("POSTGRES_PASSWORD", "AMASS_PASSWORD")
+            if not resolve_setting(key)}
+    if made:
+        set_dotenv_values(made)
+        print("Generated the Asset Database's passwords in .env: " + ", ".join(made))
 
 
 def ensure_engine_password() -> None:
@@ -579,7 +594,7 @@ def check_model_keys(base) -> None:
 def build_up_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="up",
-        description="Start the isolated Amass feature-branch stack. Collection and "
+        description="Start the Amass stack. Collection and "
                     "the always-on classifier run with no LLM; add --llm for "
                     "model inference, the MCP server and the optional chat UI.")
     group = parser.add_mutually_exclusive_group()
@@ -593,7 +608,8 @@ def build_up_parser() -> argparse.ArgumentParser:
                           "AMASS_LOCAL_SRC or ../amass); required to build "
                           "local — no flag means a GitHub build")
     src.add_argument("--branch", metavar="NAME",
-                     help="build amass and asset-db from this GitHub branch")
+                     help="build amass and asset-db from this branch or tag, not the "
+                          "versions in versions.env")
     parser.add_argument("--chat", action="store_true",
                         help="also start the Open WebUI chat UI (requires --llm)")
     heavier = parser.add_mutually_exclusive_group()
@@ -629,6 +645,7 @@ def up_main(argv=None) -> None:
     if crowler:
         _crowler.prepare()
 
+    ensure_database_passwords()
     local_src = resolve_revisions(args)
     base = compose_base(local_src)
 
@@ -643,7 +660,7 @@ def up_main(argv=None) -> None:
     # Validate the fully-configured compose before building anything.
     run([sys.executable, "scripts/check-ai-compose.py"], check=True)
 
-    print("Building the matching Amass and Asset Database feature image...")
+    print("Building the Amass image...")
     run(base + ["build", "ai"], check=True)
     assetdb_build_if_stale(base)
 
@@ -729,3 +746,15 @@ def down_main(argv=None) -> None:
                  "--format", "  {{.ID}}  {{.Names}}  {{.Status}}"], check=False)
             sys.exit(1)
     print("Stack stopped. Persistent database and Ollama models preserved.")
+
+
+def print_revisions() -> None:
+    """Prints shell exports of what would be built, for smoke-ai-image.sh."""
+    with contextlib.redirect_stdout(sys.stderr):
+        resolve_revisions(argparse.Namespace(branch=None, local=None))
+    for key in ("AMASS_SRC_SHA", "ASSETDB_SRC_SHA", "AMASS_VERSION"):
+        print(f"export {key}={shlex.quote(os.environ[key])}")
+
+
+if __name__ == "__main__":
+    print_revisions()

@@ -2,20 +2,18 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-# Development-only image that builds Amass from a LOCAL checkout (the
-# "amass-src" build context, set by compose.local-src.yaml) so changes can be
-# tested before they are pushed. Asset Database is still cloned at the
-# resolved feature-branch commit, exactly as in Dockerfile.ai.
+# The same image as Dockerfile.ai, with Amass built from a LOCAL checkout (the
+# "amass-src" build context, set by compose.local-src.yaml), so changes can be
+# tested before they are pushed: ./scripts/up --local.
 FROM golang:1.27.5-alpine AS build
 RUN apk --no-cache add git ca-certificates
-ARG ASSETDB_REF=feature/ai-investigation-inference
 ARG ASSETDB_SHA
 WORKDIR /src
 RUN test -n "$ASSETDB_SHA" \
- || { echo >&2 "ERROR: missing resolved asset-db SHA; use scripts/ai-up.sh"; exit 1; }
-RUN git clone --single-branch --branch "$ASSETDB_REF" https://github.com/owasp-amass/asset-db.git asset-db \
- && git -C asset-db checkout --detach "$ASSETDB_SHA" \
- && test "$(git -C asset-db rev-parse HEAD)" = "$ASSETDB_SHA"
+ || { echo >&2 "ERROR: no asset-db commit to build; start the stack with ./scripts/up --local"; exit 1; }
+RUN fetch() { git init -q "$1" && git -C "$1" fetch -q --depth 1 "https://github.com/owasp-amass/$1.git" "$2" \
+     && git -C "$1" checkout -q --detach FETCH_HEAD && test "$(git -C "$1" rev-parse HEAD)" = "$2"; } \
+ && fetch asset-db "$ASSETDB_SHA"
 # The local checkout, including uncommitted edits. Its own .dockerignore
 # applies; the layer is rebuilt whenever any copied file changes.
 COPY --from=amass-src . /src/amass

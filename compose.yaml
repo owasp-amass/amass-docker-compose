@@ -39,6 +39,15 @@ x-ai-provider-env: &ai-provider-env
   AMASS_LLM_MODEL_TIMEOUT: ${AMASS_LLM_MODEL_TIMEOUT:-4m}
   AMASS_LLM_INVESTIGATION_TIMEOUT: ${AMASS_LLM_INVESTIGATION_TIMEOUT:-12m}
 
+x-asset-db-env: &asset-db-env
+  # The Asset Database, for a configuration that names none (options.database
+  # comes first). The password is AMASS_PASSWORD in .env, which scripts/up
+  # makes before the database is created.
+  AMASS_DB_HOST: assetdb
+  AMASS_DB_NAME: ${AMASS_DB:-assetdb}
+  AMASS_DB_USER: ${AMASS_USER:-amass}
+  AMASS_DB_PASSWORD: ${AMASS_PASSWORD:-}
+
 x-engine-api-env: &engine-api-env
   # The engine's API answers clients outside its own container only when they
   # send these credentials, so the engine and every service that talks to it
@@ -60,8 +69,6 @@ services:
       context: .
       dockerfile: Dockerfile.ai
       args:
-        AMASS_REF: ${AMASS_SRC_REF:-feature/ai-investigation-inference}
-        ASSETDB_REF: ${ASSETDB_SRC_REF:-feature/ai-investigation-inference}
         AMASS_SHA: ${AMASS_SRC_SHA:-}
         ASSETDB_SHA: ${ASSETDB_SRC_SHA:-}
         AMASS_UID: ${AMASS_UID:-1000}
@@ -71,7 +78,7 @@ services:
         org.owasp.amass.commit: ${AMASS_SRC_SHA:-}
     env_file: [./config/logs/syslog.env]
     environment:
-      <<: [*ai-provider-env, *engine-api-env]
+      <<: [*ai-provider-env, *engine-api-env, *asset-db-env]
       XDG_CONFIG_HOME: /data/.config
       # The review journal the engine's automatic attribution also uses.
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
@@ -99,6 +106,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
       # The vulnerable lens's data (NVD and CISA KEV), data/vulnerabilities.json
@@ -139,6 +147,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
       AMASS_VULN_DATA: /amass-data/vulnerabilities.json
@@ -167,6 +176,7 @@ services:
     profiles: [files]
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
       AMASS_VULN_DATA: /amass-data/vulnerabilities.json
@@ -195,6 +205,7 @@ services:
     profiles: [deliver]
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
       AMASS_VULN_DATA: /amass-data/vulnerabilities.json
@@ -243,6 +254,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
     volumes:
@@ -261,6 +273,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_REVIEW_JOURNAL: /data/review.jsonl
     volumes:
@@ -277,6 +290,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
+      <<: *asset-db-env
       XDG_CONFIG_HOME: /data/.config
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
@@ -327,7 +341,7 @@ services:
     container_name: ${AMASS_NAMESPACE:-amass}-provider-health
     <<: *ai-image
     environment:
-      <<: *ai-provider-env
+      <<: [*ai-provider-env, *asset-db-env]
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
       - ./config:/.config/amass:ro
@@ -353,7 +367,7 @@ services:
     <<: *ai-image
     env_file: [./config/logs/syslog.env]
     environment:
-      <<: *engine-api-env
+      <<: [*engine-api-env, *asset-db-env]
       XDG_CONFIG_HOME: /data/.config
       # A hosted document model's key (options.ai.documents.api_key_env),
       # taken from your shell's environment or .env.
@@ -405,7 +419,7 @@ services:
     profiles: [ai-stdio]
     env_file: [./config/logs/syslog.env]
     environment:
-      <<: *engine-api-env
+      <<: [*engine-api-env, *asset-db-env]
       XDG_CONFIG_HOME: /data/.config
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
@@ -488,7 +502,7 @@ services:
     env_file:
       - ./config/logs/syslog.env
     environment:
-      <<: *engine-api-env
+      <<: [*engine-api-env, *asset-db-env]
     volumes:
       - ./config:/.config/amass:rw
       - ./data/enum:/data:rw
@@ -508,7 +522,7 @@ services:
     env_file:
       - ./config/logs/syslog.env
     environment:
-      <<: *engine-api-env
+      <<: [*engine-api-env, *asset-db-env]
     volumes:
       - ./config:/.config/amass:rw
       - ./data/assoc:/data:rw
@@ -603,7 +617,7 @@ services:
     # than the one the image in place was built from, which the label says:
     # building it at every start replaced the database's container each time.
     build:
-      context: https://github.com/owasp-amass/asset-db.git#feature/ai-investigation-inference
+      context: https://github.com/owasp-amass/asset-db.git#${ASSETDB_SRC_SHA:-main}
       labels:
         org.owasp.amass.assetdb.commit: ${ASSETDB_SRC_SHA:-}
     image: ${AMASS_NAMESPACE:-amass}-assetdb
@@ -616,8 +630,8 @@ services:
     environment:
       - POSTGRES_USER=postgres
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - AMASS_DB=${AMASS_DB}
-      - AMASS_USER=${AMASS_USER}
+      - AMASS_DB=${AMASS_DB:-assetdb}
+      - AMASS_USER=${AMASS_USER:-amass}
       - AMASS_PASSWORD=${AMASS_PASSWORD}
     ports:
       - "127.0.0.1:${AMASS_TEST_DB_PORT:-55433}:5432"

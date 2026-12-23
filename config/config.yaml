@@ -302,10 +302,11 @@ options:
   #   #   out: ["dev.owasp.org", "192.0.2.128/25"]
   #   scope: "scope.yaml"
   engine: "http://engine:4000"
-  # be sure to set your username and password in the following URI to the 
-  # AMASS_USER and AMASS_PASSWORD values, respectively, in your .env file
-  # database: "bolt://neo4j:amass4OWASP@neo4j:7687/neo4j"
-  database: "postgres://amass:amass4OWASP@assetdb:5432/assetdb"
+  # The database is this stack's own PostgreSQL: Compose gives its address and
+  # password (AMASS_PASSWORD in .env) to every Amass service. To use another,
+  # name it here; a password in it is written as it is in a URL.
+  # database: "postgres://amass:PASSWORD@db.example.com:5432/assetdb"
+  # database: "bolt://neo4j:PASSWORD@neo4j:7687/neo4j"
   bruteforce:
     enabled: false
     wordlists: # wordlist(s) to use that are specific to brute forcing

@@ -63,10 +63,6 @@ class AssetDatabaseImage(unittest.TestCase):
         self.assertLess(source.index('["build", "postal"]'), source.index('"900"] + CORE_SERVICES'))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class AmassImageName(unittest.TestCase):
     """The image is named after the version of the Amass source built."""
 
@@ -108,3 +104,88 @@ class AmassImageName(unittest.TestCase):
                 mock.patch.dict("os.environ", {}), mock.patch("builtins.print"):
             _lifecycle.resolve_revisions(args)
         kept.assert_called_with({"AMASS_VERSION": "v5.1.3"})
+
+
+class WhatIsBuilt(unittest.TestCase):
+    """The tag or branch named is resolved to the commit it stands for."""
+
+    def resolve(self, ref, lines, code=0):
+        answer = "".join(f"{sha}\t{name}\n" for sha, name in lines)
+        with mock.patch.object(_lifecycle, "valid_ref", return_value=True), \
+                mock.patch.object(_lifecycle, "run", return_value=done(answer, code)), \
+                mock.patch("sys.stderr"):
+            return _lifecycle.resolve_remote_sha("amass", ref)
+
+    def test_a_branch(self):
+        self.assertEqual(self.resolve("main", [(COMMIT, "refs/heads/main")]), COMMIT)
+
+    def test_an_annotated_tag_is_followed_to_its_commit(self):
+        self.assertEqual(self.resolve("v6.0.0", [("a" * 40, "refs/tags/v6.0.0"),
+                                                 (COMMIT, "refs/tags/v6.0.0^{}")]), COMMIT)
+
+    def test_a_tag_comes_before_a_branch_of_its_name(self):
+        self.assertEqual(self.resolve("v6.0.0", [("a" * 40, "refs/heads/v6.0.0"),
+                                                 (COMMIT, "refs/tags/v6.0.0")]), COMMIT)
+
+    def test_an_unknown_name_stops_the_start(self):
+        for lines, code in (([], 2), ([(COMMIT, "refs/heads/other")], 0)):
+            with self.assertRaises(SystemExit):
+                self.resolve("nope", lines, code)
+
+    def test_the_pinned_versions_are_built_unless_another_is_named(self):
+        import argparse
+        for branch, want in ((None, [("amass", "v6.0.0"), ("asset-db", "v1.0.0")]),
+                             ("dev", [("amass", "dev"), ("asset-db", "dev")])):
+            pins = {"AMASS_SRC_REF": "v6.0.0", "ASSETDB_SRC_REF": "v1.0.0"}
+            with mock.patch.object(_lifecycle, "guard_glued_env_key"), \
+                    mock.patch.object(_lifecycle, "resolve_setting", return_value=""), \
+                    mock.patch.object(_lifecycle, "read_env_file", side_effect=lambda p, k: pins[k]), \
+                    mock.patch.object(_lifecycle, "resolve_remote_sha", return_value=COMMIT) as asked, \
+                    mock.patch.object(_lifecycle, "amass_version", return_value="v6.0.0"), \
+                    mock.patch.object(_lifecycle, "set_dotenv_values"), \
+                    mock.patch.dict("os.environ", {}), mock.patch("builtins.print"):
+                _lifecycle.resolve_revisions(argparse.Namespace(branch=branch, local=None))
+            self.assertEqual([c.args for c in asked.call_args_list], want)
+
+    def test_versions_env_names_both(self):
+        import os
+        for key in ("AMASS_SRC_REF", "ASSETDB_SRC_REF"):
+            ref = _lifecycle.read_env_file(_lifecycle.VERSIONS_FILE, key)
+            self.assertTrue(ref, key)
+            # what is released is built from releases
+            if os.environ.get("GITHUB_REF_NAME") in ("main", "master"):
+                self.assertRegex(ref, r"^v\d+\.\d+\.\d+$", key)
+
+
+class DatabasePasswords(unittest.TestCase):
+    """A new database gets passwords of its own; one that exists keeps its."""
+
+    def first_start(self, settings, database=False):
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        if database:
+            (root / "assetdb" / "postgres" / "18").mkdir(parents=True)
+        with mock.patch.object(_lifecycle, "ROOT", root), \
+                mock.patch.object(_lifecycle, "resolve_setting", side_effect=lambda k, d="": settings.get(k, d)), \
+                mock.patch.object(_lifecycle, "set_dotenv_values") as kept, mock.patch("builtins.print") as said:
+            _lifecycle.ensure_database_passwords()
+        made = kept.call_args.args[0] if kept.called else {}
+        # a password is never printed
+        self.assertFalse(any(v in str(said.call_args_list) for v in made.values()))
+        return made
+
+    def test_made_once_and_different(self):
+        made = self.first_start({})
+        self.assertEqual(sorted(made), ["AMASS_PASSWORD", "POSTGRES_PASSWORD"])
+        self.assertNotEqual(made["AMASS_PASSWORD"], made["POSTGRES_PASSWORD"])
+        self.assertGreaterEqual(min(map(len, made.values())), 32)
+
+    def test_the_users_own_are_kept(self):
+        self.assertEqual(sorted(self.first_start({"AMASS_PASSWORD": "mine"})), ["POSTGRES_PASSWORD"])
+
+    def test_an_existing_database_is_left_alone(self):
+        self.assertEqual(self.first_start({}, database=True), {})
+
+
+if __name__ == "__main__":
+    unittest.main()

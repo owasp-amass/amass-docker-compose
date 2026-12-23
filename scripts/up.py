@@ -3,7 +3,7 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-r"""Turnkey, cross-platform startup for the isolated Amass feature-branch stack.
+r"""Turnkey, cross-platform startup for the Amass stack.
 
 Run it with the scripts/ wrappers (``./scripts/up`` on macOS/Linux, ``scripts\up.cmd``
 or ``.\scripts\up.ps1`` on Windows) or directly: ``python3 scripts/up.py [options]``.
@@ -12,7 +12,7 @@ or ``.\scripts\up.ps1`` on Windows) or directly: ``python3 scripts/up.py [option
   up --llm           also start model inference, the MCP server, (opt.) chat
   up --no-llm        force the no-LLM core set
   up --local [PATH]  build amass from a local checkout (default ../amass)
-  up --branch NAME   build amass and asset-db from a GitHub branch
+  up --branch NAME   build amass and asset-db from a branch or a tag
   up --chat          also start the Open WebUI chat UI (implies/with --llm)
   up --crowler       also build and start the CROWler, the heavier web crawler
   up --no-crowler    stop the CROWler and leave it out

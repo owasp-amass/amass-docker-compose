@@ -55,7 +55,7 @@ def main():
         assert services[svc].get("container_name") == f"{project}-{svc}", svc
 
     image = services["ai"].get("image", "")
-    assert image and image != "owaspamass/amass:latest", "AI feature image not configured"
+    assert image and image != "owaspamass/amass:latest", "the Amass image is not named"
     for svc in ("enum", "assoc", "engine",
                 "ai", "lens", "review", "db", "export", "export-files", "deliver", "secrets", "mcp", "mcp-stdio",
                 "classifier",
@@ -67,6 +67,12 @@ def main():
         env = services[svc].get("environment", {})
         assert "AMASS_ENGINE_USER" in env and "AMASS_ENGINE_PASSWORD" in env, \
             f"{svc} lacks the engine API credentials"
+    # every service that reads the configuration is given the database's
+    # address and password, for a configuration that names no database
+    for svc in ("ai", "lens", "review", "db", "export", "export-files", "deliver", "secrets", "mcp", "mcp-stdio",
+                "provider-health", "enum", "assoc"):
+        env = services[svc].get("environment", {})
+        assert env.get("AMASS_DB_HOST") == "assetdb" and "AMASS_DB_PASSWORD" in env, f"{svc} lacks the database"
     for svc, cmd in (("lens", "lens"), ("review", "review"), ("db", "db"), ("export", "export"),
                      ("export-files", "export"), ("deliver", "export"), ("secrets", "secrets")):
         assert services[svc].get("entrypoint", [])[:2] == ["/bin/amass", cmd], f"{svc} must run amass {cmd}"
@@ -195,7 +201,7 @@ def main():
 
     print(f"PASS: project={project}, network={network}")
     print("PASS: collector, engine, classifier, model checker, MCP and Ollama declared")
-    print("PASS: feature images match; model checker must receive actual inference response")
+    print("PASS: the images match; model checker must receive actual inference response")
     print("PASS: PostgreSQL and MCP host ports limited to localhost")
     print("PASS: one Compose file; ai is an unprofiled first-class Amass subcommand")
     print("PASS: classifier and model checker are provider-independent services")

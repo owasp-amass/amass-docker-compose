@@ -3,7 +3,7 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-# Turnkey wrapper: start (up) / stop (down) the Amass feature-branch stack.
+# Turnkey wrapper: start (up) / stop (down) the Amass stack.
 # The real logic is cross-platform Python in scripts/up.py (this directory).
 set -euo pipefail
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

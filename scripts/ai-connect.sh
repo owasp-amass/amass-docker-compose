@@ -4,7 +4,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Connect AI assistants and agents (Claude, Cursor, VS Code, Codex, Gemini
-# CLI and others) to this stack's Amass MCP server. See AI.md.
+# CLI and others) to this stack's Amass MCP server. See
+# https://owasp-amass.github.io/docs/docker/assistants/.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 

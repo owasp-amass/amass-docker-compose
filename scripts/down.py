@@ -3,13 +3,13 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-r"""Turnkey, cross-platform shutdown for the isolated Amass feature-branch stack.
+r"""Turnkey, cross-platform shutdown for the Amass stack.
 
 Run it with the scripts/ wrappers (``./scripts/down`` on macOS/Linux, ``scripts\down.cmd``
 or ``.\scripts\down.ps1`` on Windows) or directly: ``python3 scripts/down.py``.
 
 Stops every service, including the optional-profile Ollama, training job, stdio
-MCP and chat UI. The persistent test database and the Ollama models are
+MCP and chat UI. The database and the Ollama models are
 preserved.
 """
 

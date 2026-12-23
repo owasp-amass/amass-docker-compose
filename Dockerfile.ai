@@ -2,33 +2,26 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 
-# Development-only image builds the MATCHING Amass and Asset Database
-# feature branches. This never modifies published owaspamass/amass:latest.
+# The Amass image of this Compose project: every Amass program, built from the
+# commits scripts/up resolved. It never replaces the published
+# owaspamass/amass:latest.
 FROM golang:1.27.5-alpine AS build
 RUN apk --no-cache add git ca-certificates
-ARG AMASS_REF=feature/ai-investigation-inference
-ARG ASSETDB_REF=feature/ai-investigation-inference
-# Passed by scripts/resolve-ai-revisions.sh. Using resolved commit SHAs
-# invalidates clone/install cache layers when either branch advances,
-# without forcing a full recompile on every startup.
+# The commits to build. Being commits and not branch names, they make Docker
+# build again exactly when the source changed.
 ARG AMASS_SHA
 ARG ASSETDB_SHA
 WORKDIR /src
 RUN test -n "$AMASS_SHA" && test -n "$ASSETDB_SHA" \
- || { echo >&2 "ERROR: missing resolved feature SHAs; use scripts/ai-up.sh or scripts/smoke-ai-image.sh"; exit 1; }
-RUN git clone --single-branch --branch "$ASSETDB_REF" https://github.com/owasp-amass/asset-db.git asset-db \
- && git clone --single-branch --branch "$AMASS_REF" https://github.com/owasp-amass/amass.git amass \
- && git -C asset-db checkout --detach "$ASSETDB_SHA" \
- && git -C amass checkout --detach "$AMASS_SHA" \
- && test "$(git -C asset-db rev-parse HEAD)" = "$ASSETDB_SHA" \
- && test "$(git -C amass rev-parse HEAD)" = "$AMASS_SHA" \
- && printf 'Building pinned commits: asset-db=%s amass=%s\n' "$ASSETDB_SHA" "$AMASS_SHA"
+ || { echo >&2 "ERROR: no commits to build; start the stack with ./scripts/up"; exit 1; }
+RUN fetch() { git init -q "$1" && git -C "$1" fetch -q --depth 1 "https://github.com/owasp-amass/$1.git" "$2" \
+     && git -C "$1" checkout -q --detach FETCH_HEAD && test "$(git -C "$1" rev-parse HEAD)" = "$2"; } \
+ && fetch asset-db "$ASSETDB_SHA" && fetch amass "$AMASS_SHA"
 WORKDIR /src/amass
 # The replacement is for the build stage only, not a committed go.mod edit.
 # Linking the large Amass and engine binaries concurrently can exhaust the
 # Docker Desktop build filesystem (especially on linux/arm64). Limit Go build
 # concurrency and strip debug/symbol tables to lower peak disk consumption.
-# This does not solve an undersized/full Docker disk: see AI.md diagnostics.
 RUN go mod edit -replace=github.com/owasp-amass/asset-db=../asset-db \
  && CGO_ENABLED=0 GOMAXPROCS=2 go install -p 1 -trimpath -ldflags="-s -w" ./...
 # Fail in the builder stage with a specific missing executable instead of
