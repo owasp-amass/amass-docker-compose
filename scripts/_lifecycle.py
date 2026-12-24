@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import base64
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -208,6 +209,13 @@ AMASS_VERSION_LINE = re.compile(r'^\s*(?:var\s+)?Version\s*=\s*"([^"]+)"', re.M)
 IMAGE_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 
 
+def read_source(repository: str, sha: str, path: str) -> bytes:
+    """A file of the repository at a commit; OSError when it is not read."""
+    url = f"https://raw.githubusercontent.com/owasp-amass/{repository}/{sha}/{path}"
+    with urllib.request.urlopen(url, timeout=15) as resp:
+        return resp.read()
+
+
 def amass_version(local: str, sha: str) -> str:
     """The version of the Amass source being built, read from its own
     afmt.Version: the local checkout's, or the resolved commit's. The image
@@ -216,10 +224,8 @@ def amass_version(local: str, sha: str) -> str:
         if local:
             text = Path(local, AMASS_VERSION_FILE).read_text()
         else:
-            url = f"https://raw.githubusercontent.com/owasp-amass/amass/{sha}/{AMASS_VERSION_FILE}"
-            with urllib.request.urlopen(url, timeout=15) as resp:
-                text = resp.read().decode("utf-8", "replace")
-    except (OSError, urllib.error.URLError) as err:
+            text = read_source("amass", sha, AMASS_VERSION_FILE).decode("utf-8", "replace")
+    except OSError as err:
         print(f"Amass's version was not read ({err}); the image is named amass:dev")
         return "dev"
     found = AMASS_VERSION_LINE.search(text)
@@ -434,28 +440,56 @@ def set_compose_profiles(include_ai_local: bool, allow_http: bool) -> str:
     return joined
 
 
-# The label of the Asset Database's image that names the asset-db commit it
-# was built from (compose.yaml sets it from ASSETDB_SRC_SHA).
+# The labels of the Asset Database's image (compose.yaml sets them): the
+# asset-db commit it was built from, and the digest of the files it is made of.
 ASSETDB_COMMIT_LABEL = "org.owasp.amass.assetdb.commit"
+ASSETDB_FILES_LABEL = "org.owasp.amass.assetdb.files"
+DOCKERFILE_COPY = re.compile(r"^(?:COPY|ADD)\s+(?:--\S+\s+)*(.+)\s+\S+\s*$", re.M | re.I)
+
+
+def assetdb_image_files(sha: str) -> str:
+    """The digest of what the Asset Database's image is made of at a commit:
+    asset-db's Dockerfile and the files it copies. Empty when one of them is
+    not read, and then the commit alone tells whether an image is current."""
+    try:
+        dockerfile = read_source("asset-db", sha, "Dockerfile")
+        digest = hashlib.sha256(dockerfile)
+        for sources in DOCKERFILE_COPY.findall(dockerfile.decode("utf-8", "replace")):
+            for path in sources.split():
+                digest.update(read_source("asset-db", sha, path.removeprefix("./")))
+    except OSError:
+        return ""
+    return digest.hexdigest()
 
 
 def assetdb_build_if_stale(base) -> None:
-    """Builds the Asset Database's image when the one in place was not built
-    from the asset-db commit this start resolved, or there is none. An image
-    built from that commit is left alone, so the database's container is not
-    replaced by a start that changes nothing."""
+    """Builds the Asset Database's image when there is none, or when the files
+    it is made of have changed since the one in place was built. Any other
+    image is left alone, so the database's container is not replaced by a
+    start that changes nothing in it. Says which it was, and why."""
     want = os.environ.get("ASSETDB_SRC_SHA", "")
-    image = compose_config_json(base)["services"]["assetdb"].get("image", "")
-    have = ""
-    if image:
-        proc = run(["docker", "image", "inspect", "--format",
-                    '{{ index .Config.Labels "' + ASSETDB_COMMIT_LABEL + '" }}', image],
-                   capture_output=True, text=True)
-        if proc.returncode == 0:
-            have = proc.stdout.strip()
-    if want and have == want:
+    image = compose_config_json(base)["services"]["assetdb"]["image"]
+    proc = run(["docker", "image", "inspect", "--format", "{{ json .Config.Labels }}", image],
+               capture_output=True, text=True)
+    labels = json.loads(proc.stdout) or {} if proc.returncode == 0 else {}
+    current = f"The Asset Database image is current ({image}): it is not built again."
+    if want and labels.get(ASSETDB_COMMIT_LABEL) == want:
+        print(current)
         return
-    print(f"Building the Asset Database image from asset-db@{want[:12] or 'its branch'}...")
+    files = assetdb_image_files(want) if want else ""
+    if files and labels.get(ASSETDB_FILES_LABEL) == files:
+        print(current)
+        return
+    if proc.returncode:
+        why = f"there is no image {image}"
+    elif not files:
+        why = "asset-db's commit has changed, and its files could not be compared"
+    elif not labels.get(ASSETDB_FILES_LABEL):
+        why = "the one in place does not say which files it was made of"
+    else:
+        why = "the files it is made of have changed"
+    print(f"Building the Asset Database image from asset-db@{want[:12] or 'its branch'}: {why}...")
+    os.environ["ASSETDB_IMAGE_FILES"] = files
     run(base + ["build", "assetdb"], check=True)
 
 
@@ -682,6 +716,9 @@ def up_main(argv=None) -> None:
     # Validate the fully-configured compose before building anything.
     run([sys.executable, "scripts/check-ai-compose.py"], check=True)
 
+    # Docker records the time of a build in its image, so an image built again
+    # from the same source was another one, and its container was replaced.
+    os.environ["BUILDX_NO_DEFAULT_ATTESTATIONS"] = "1"
     print("Building the Amass image...")
     run(base + ["build", "ai"], check=True)
     assetdb_build_if_stale(base)
@@ -704,7 +741,7 @@ def up_main(argv=None) -> None:
     run(base + ["up", "-d", "--force-recreate", "--no-deps", "classifier"], check=True)
     # postal is built at every start, as it always was. The start itself
     # forces no build: --build there would also build assetdb, whose image is
-    # built above only when asset-db's commit has changed.
+    # built above only when the files it is made of have changed.
     run(base + ["build", "postal"], check=True)
     run(base + ["up", "-d", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,
         check=True)

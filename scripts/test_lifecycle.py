@@ -2,6 +2,7 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the stack's start: python3 -m unittest scripts/test_lifecycle.py"""
+import json
 import subprocess
 import sys
 import unittest
@@ -21,24 +22,30 @@ def done(stdout="", code=0, stderr=""):
 
 
 class AssetDatabaseImage(unittest.TestCase):
-    """The Asset Database's image is built when asset-db's commit is another
-    than the one it was built from, and at no other start."""
+    """The Asset Database's image is built when the files it is made of have
+    changed, and at no other start."""
 
-    def start(self, labelled, commit=COMMIT, inspected=0):
+    def start(self, labelled, commit=COMMIT, inspected=0, files="", wanted=""):
+        """Starts with an image labelled with a commit and its files' digest,
+        when those of the commit asked for have the digest wanted."""
         self.ran = []
+        labels = {_lifecycle.ASSETDB_COMMIT_LABEL: labelled, _lifecycle.ASSETDB_FILES_LABEL: files}
 
         def run(cmd, **kwargs):
             self.ran.append(cmd)
             if cmd[:3] == ["docker", "image", "inspect"]:
-                return done(labelled + "\n", inspected)
+                return done("" if inspected else json.dumps(labels) + "\n", inspected)
             return done()
 
         with mock.patch.object(_lifecycle, "run", side_effect=run), \
                 mock.patch.object(_lifecycle, "compose_config_json",
                                   return_value={"services": {"assetdb": {"image": "amass-assetdb"}}}), \
+                mock.patch.object(_lifecycle, "assetdb_image_files", return_value=wanted), \
                 mock.patch.dict("os.environ", {"ASSETDB_SRC_SHA": commit}), \
-                mock.patch("builtins.print"):
+                mock.patch("builtins.print") as said:
             _lifecycle.assetdb_build_if_stale(BASE)
+            self.passed = _lifecycle.os.environ.get("ASSETDB_IMAGE_FILES")
+        self.said = said.call_args[0][0]
         return [cmd for cmd in self.ran if cmd[:2] == BASE]
 
     def test_an_image_of_the_commit_is_left_alone(self):
@@ -46,13 +53,53 @@ class AssetDatabaseImage(unittest.TestCase):
         # and it was the image of the service that was asked about, by its label
         asked = self.ran[0]
         self.assertEqual(asked[-1], "amass-assetdb")
-        self.assertIn(_lifecycle.ASSETDB_COMMIT_LABEL, asked[-2])
+        self.assertIn("Labels", asked[-2])
+        self.assertIn("is not built again", self.said)
+
+    def test_a_commit_that_changes_none_of_its_files_builds_nothing(self):
+        self.assertEqual(self.start("f" * 40, files="same", wanted="same"), [])
+        self.assertIn("is not built again", self.said)
+
+    def test_changed_files_are_built_and_labelled(self):
+        build = [BASE + ["build", "assetdb"]]
+        self.assertEqual(self.start("f" * 40, files="old", wanted="new"), build)
+        self.assertEqual(self.passed, "new")
+        self.assertIn("have changed", self.said)
+        # an image from before the label is built once more
+        self.assertEqual(self.start("f" * 40, wanted="new"), build)
+        self.assertIn("does not say", self.said)
+
+    def test_the_files_are_the_dockerfile_and_what_it_copies(self):
+        files = {"Dockerfile": b"FROM postgres:18\nCOPY --chmod=755 ./a.sh b.sh /init/\n",
+                 "a.sh": b"a", "b.sh": b"b"}
+
+        def read(repository, sha, path):
+            self.assertEqual((repository, sha), ("asset-db", COMMIT))
+            if path not in files:
+                raise _lifecycle.urllib.error.URLError("not found")
+            return files[path]
+
+        with mock.patch.object(_lifecycle, "read_source", side_effect=read):
+            first = _lifecycle.assetdb_image_files(COMMIT)
+            self.assertEqual(len(first), 64)
+            files["README.md"] = b"another"
+            self.assertEqual(_lifecycle.assetdb_image_files(COMMIT), first)
+            files["b.sh"] = b"changed"
+            self.assertNotEqual(_lifecycle.assetdb_image_files(COMMIT), first)
+            del files["a.sh"]   # one that is not read leaves the commit to tell
+            self.assertEqual(_lifecycle.assetdb_image_files(COMMIT), "")
+
+    def test_an_image_built_again_from_the_same_source_is_the_same(self):
+        source = (HERE / "_lifecycle.py").read_text()
+        self.assertLess(source.index('environ["BUILDX_NO_DEFAULT_ATTESTATIONS"] = "1"'),
+                        source.index('["build", "ai"]'))
 
     def test_another_commit_none_or_no_image_is_built(self):
         build = [BASE + ["build", "assetdb"]]
         self.assertEqual(self.start("f" * 40), build)   # asset-db has moved on
         self.assertEqual(self.start(""), build)         # an image from before the label
         self.assertEqual(self.start("", inspected=1), build)   # no image
+        self.assertIn("there is no image", self.said)
         # with no commit resolved, nothing says the image is current
         self.assertEqual(self.start(COMMIT, commit=""), build)
 
