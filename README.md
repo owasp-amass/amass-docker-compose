@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/owasp-amass/docs/master/images/amass_banner.png" alt="OWASP Amass: attack surface mapping and asset discovery" width="720">
+</p>
+
 # Amass with Docker Compose
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)

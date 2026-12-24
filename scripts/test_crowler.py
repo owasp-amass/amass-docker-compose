@@ -4,6 +4,7 @@
 """Tests of the CROWler's preparation: python3 -m unittest scripts/test_crowler.py"""
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -204,6 +205,20 @@ class Added(Rooted):
             self.assertIn("CROWLER_SRC_SHA", said.getvalue())
             _crowler.os.environ["CROWLER_SRC_SHA"] = "a" * 40
             _crowler.fetch_sources()
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no such modes")
+    def test_the_containers_can_read_the_configuration(self):
+        base = _crowler.home() / "integration"
+        base.mkdir(parents=True)
+        (base / "config.yaml").write_text("a: 1\n")
+        mask = os.umask(0o077)
+        self.addCleanup(os.umask, mask)
+        with mock.patch.object(_crowler, "configuration", return_value="a: 2\n"):
+            for _ in range(2):  # written, then found as it should be
+                _crowler.write_configuration()
+                target = _crowler.home() / "config.yaml"
+                self.assertEqual(target.stat().st_mode & 0o777, 0o644)
+                target.chmod(0o600)
 
     def test_the_setup_changes_with_the_files_mounted(self):
         _crowler.home().mkdir(parents=True)

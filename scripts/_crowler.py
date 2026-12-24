@@ -383,6 +383,8 @@ def write_configuration() -> None:
     target = home() / "config.yaml"
     if not target.exists() or target.read_text() != text:
         target.write_text(text)
+    # the containers read it as users of their own, whatever the umask here
+    target.chmod(0o644)
 
 
 def record_setup() -> None:

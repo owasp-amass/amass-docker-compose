@@ -164,6 +164,8 @@ def main():
         # the browsers are as many containers as CROWLER_BROWSERS says, each
         # reached by the name Compose gives it, so the service names none
         if name == "crowler-vdi":
+            assert not svc["image"].endswith(":latest") and ":" in svc["image"], (
+                f"{name} image must be pinned: {svc['image']}")
             assert not svc.get("container_name"), "crowler-vdi runs as several containers and must name none"
             assert svc.get("deploy", {}).get("replicas") in range(1, 9), (
                 "crowler-vdi must run from 1 to 8 browsers (CROWLER_BROWSERS)")
