@@ -172,11 +172,15 @@ def main():
         on_stack = "amass" in svc.get("networks", {})
         assert on_stack == (name == "crowler-api"), f"{name}: only the CROWler's API joins the stack's network"
         assert "crowler" in svc.get("networks", {}), f"{name} must be on the CROWler's network"
-    for name, dockerfile in (("crowler-engine", "Dockerfile.thecrowler"), ("crowler-api", "Dockerfile.searchapi")):
-        build = services[name].get("build", {})
-        assert build.get("dockerfile") == dockerfile, f"{name} must be built by the CROWler's own {dockerfile}"
-        assert build.get("context", "").replace("\\", "/").endswith("data/crowler/src"), (
-            f"{name} must be built from the source scripts/up fetches")
+    versions = {services[name]["image"].rpartition(":")[2] for name in ("crowler-engine", "crowler-api")}
+    assert len(versions) == 1 and versions.isdisjoint({"latest", ""}), (
+        f"The CROWler's engine and API must be one release's images: {versions}")
+    for name in ("crowler-engine", "crowler-api"):
+        assert not services[name].get("build"), f"{name} runs the maintainer's image and is not built here"
+        config = [v for v in services[name].get("volumes", []) if v.get("target") == "/app/config.yaml"]
+        assert len(config) == 1 and config[0].get("read_only"), f"{name} must be given its configuration, read-only"
+        assert "org.owasp.amass.crowler.setup" in services[name].get("labels", {}), (
+            f"{name} must be made again when its configuration changes")
         env = services[name].get("environment", {})
         for key in ("DOCKER_DB_HOST", "CROWLER_DB_USER", "CROWLER_DB_PASSWORD", "CROWLER_INTEGRATION_HMAC_SECRET"):
             assert key in env, f"{name} lacks {key}, which the CROWler's configuration reads"

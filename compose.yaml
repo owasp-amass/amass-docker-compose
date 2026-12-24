@@ -786,10 +786,11 @@ services:
 
   crowler-engine:
     profiles: [crowler]
-    build:
-      context: ./data/crowler/src
-      dockerfile: Dockerfile.thecrowler
-    image: ${AMASS_NAMESPACE:-amass}-crowler-engine:${CROWLER_SRC_SHA:-dev}
+    image: zfpsystems/crowler-engine:${CROWLER_VERSION:-v2.3.3}
+    # A digest of the files mounted below, which scripts/up writes to .env:
+    # with another one, Compose makes the container again to read them.
+    labels: &crowler-setup
+      org.owasp.amass.crowler.setup: ${CROWLER_SETUP:-}
     container_name: ${AMASS_NAMESPACE:-amass}-crowler-engine
     networks: [crowler]
     environment: &crowler-env
@@ -806,6 +807,11 @@ services:
       POSTGRES_SSL_MODE: disable
       MICROSERVICE_NAME: crowler-engine-1
     volumes:
+      # its configuration, which scripts/_crowler.py writes
+      - ./data/crowler/config.yaml:/app/config.yaml:ro
+      # what this stack adds to its rules and plugins
+      - ./crowler/rules/amass-libraries-ruleset.json:/app/rules/amass-libraries-ruleset.json:ro
+      - ./crowler/plugins/amass_library_version.js:/app/plugins/amass_library_version.js:ro
       - crowler-engine:/app/data
       # The screenshots it takes of each site's start page, on a volume of
       # their own that the Amass engine and the Explorer's server read.
@@ -823,10 +829,8 @@ services:
 
   crowler-api:
     profiles: [crowler]
-    build:
-      context: ./data/crowler/src
-      dockerfile: Dockerfile.searchapi
-    image: ${AMASS_NAMESPACE:-amass}-crowler-api:${CROWLER_SRC_SHA:-dev}
+    image: zfpsystems/crowler-api:${CROWLER_VERSION:-v2.3.3}
+    labels: *crowler-setup
     container_name: ${AMASS_NAMESPACE:-amass}-crowler-api
     # the one CROWler service the Amass engine reaches
     networks: [crowler, amass]
@@ -834,6 +838,7 @@ services:
       <<: *crowler-env
       MICROSERVICE_NAME: crowler-api
     volumes:
+      - ./data/crowler/config.yaml:/app/config.yaml:ro
       - crowler-api:/app/data
     user: apiuser
     read_only: true

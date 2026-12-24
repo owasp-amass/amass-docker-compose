@@ -92,7 +92,7 @@ class Rooted(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
         for key in ("CROWLER_POSTGRES_PASSWORD", "CROWLER_DB_PASSWORD", "CROWLER_HMAC_SECRET",
-                    "CROWLER_SRC_SHA", "CROWLER_CONFIG_SHA", "CROWLER_BROWSERS", "CROWLER_IMAGE_DAYS",
+                    "CROWLER_VERSION", "CROWLER_SRC_SHA", "CROWLER_CONFIG_SHA", "CROWLER_BROWSERS", "CROWLER_IMAGE_DAYS",
                     "AMASS_NAMESPACE"):
             _crowler.os.environ.pop(key, None)
 
@@ -181,90 +181,48 @@ class Configuration(unittest.TestCase):
             self.assertRegex(sha, r"^[0-9a-f]{40}$")
 
 
-GO = """package crawler
-
-// LogResponseInfo is a response in the network log.
-type LogResponseInfo struct {
-	Headers    map[string]string `json:"headers,omitempty"` // The headers.
-	StatusCode int               `json:"statusCode"`        // The status code of the response.
-	StatusText string            `json:"statusText"`
-}
-
-// LogRequestInfo is a request in the network log.
-type LogRequestInfo struct {
-	StatusCode int `json:"statusCode"` // not a response's
-}
-"""
-
-
-class Source(Rooted):
-    def test_the_field_of_the_one_struct_is_renamed(self):
-        out = _crowler.retag(GO, "LogResponseInfo", "StatusCode", "statusCode", "status")
-        changed = [(a, b) for a, b in zip(GO.split("\n"), out.split("\n")) if a != b]
-        self.assertEqual(changed, [
-            ('\tStatusCode int               `json:"statusCode"`        // The status code of the response.',
-             '\tStatusCode int               `json:"status"`        // The status code of the response.')])
-        # source already changed is left as it is
-        self.assertEqual(_crowler.retag(out, "LogResponseInfo", "StatusCode", "statusCode", "status"), out)
-        # an option after the name is kept
-        self.assertIn('`json:"all,omitempty"`',
-                      _crowler.retag(GO, "LogResponseInfo", "Headers", "headers", "all"))
-
-    def test_source_it_was_not_written_for_is_refused(self):
-        for spoiled, want in (
-                (GO.replace("type LogResponseInfo struct", "type LogAnswerInfo struct"), "not found"),
-                (GO.replace('`json:"statusCode"`        // The', '`json:"code"`        // The'), "read as 'code'"),
-                (GO.replace("\tStatusCode int               `json", "\tStatus int               `json"),
-                 "found 0 times")):
-            with self.assertRaises(ValueError) as raised:
-                _crowler.retag(spoiled, "LogResponseInfo", "StatusCode", "statusCode", "status")
-            self.assertIn(want, str(raised.exception))
-
-    def test_the_checkout_is_patched_once(self):
-        target = _crowler.source_dir() / "pkg" / "crawler" / "types.go"
-        target.parent.mkdir(parents=True)
-        target.write_text(GO)
-        _crowler.patch_source()
-        patched = target.read_text()
-        self.assertEqual(patched.count('`json:"status"`'), 1)
-        self.assertEqual(patched.count('`json:"statusCode"`'), 1)   # the request's is left
-        _crowler.patch_source()
-        self.assertEqual(target.read_text(), patched)
-        # source without the file, or with another struct, stops the start
-        target.write_text("package crawler\n")
-        with mock.patch("sys.stderr", new_callable=io.StringIO) as said, self.assertRaises(SystemExit):
-            _crowler.patch_source()
-        self.assertIn("CROWLER_SRC_SHA", said.getvalue())
-
-
 class Added(Rooted):
-    """The rulesets and plugins this stack adds to the CROWler."""
+    """What compose.yaml mounts into the CROWler's containers."""
 
-    def test_they_are_copied_into_the_checkout_once(self):
-        mine = self.root / "crowler"
-        (mine / "rules").mkdir(parents=True)
-        (mine / "plugins").mkdir()
-        (mine / "rules" / "a-ruleset.json").write_text("{}")
-        (mine / "rules" / "notes.txt").write_text("not a ruleset")
-        (mine / "plugins" / "a_plugin.js").write_text("// name: a_plugin\n")
-        theirs = _crowler.source_dir() / "rules" / "TheirOwn-ruleset.json"
-        theirs.parent.mkdir(parents=True)
-        theirs.write_text("{\"theirs\": true}")
+    def test_every_rule_and_plugin_is_mounted(self):
+        repo = Path(__file__).resolve().parent.parent
+        compose = (repo / "compose.yaml").read_text()
+        for path in sorted((repo / "crowler").rglob("*.*")):
+            name = path.relative_to(repo / "crowler").as_posix()
+            self.assertEqual(compose.count(f"- ./crowler/{name}:/app/{name}:ro\n"), 1, name)
 
-        _crowler.install_added()
-        self.assertEqual((_crowler.source_dir() / "rules" / "a-ruleset.json").read_text(), "{}")
-        self.assertEqual((_crowler.source_dir() / "plugins" / "a_plugin.js").read_text(), "// name: a_plugin\n")
-        self.assertFalse((_crowler.source_dir() / "rules" / "notes.txt").exists())
-        self.assertEqual(theirs.read_text(), "{\"theirs\": true}")
-        # unchanged files are not written again, so nothing is rebuilt
-        copied = _crowler.source_dir() / "rules" / "a-ruleset.json"
-        before = copied.stat().st_mtime_ns
-        _crowler.install_added()
-        self.assertEqual(copied.stat().st_mtime_ns, before)
-        # a changed one is
-        (mine / "rules" / "a-ruleset.json").write_text("{\"v\": 2}")
-        _crowler.install_added()
-        self.assertEqual(copied.read_text(), "{\"v\": 2}")
+    def test_the_images_are_the_release_of_the_pinned_commit(self):
+        compose = (Path(__file__).resolve().parent.parent / "compose.yaml").read_text()
+        for image in ("crowler-engine", "crowler-api"):
+            self.assertIn(f"image: zfpsystems/{image}:${{CROWLER_VERSION:-{_crowler.CROWLER_VERSION}}}\n", compose)
+
+    def test_another_release_needs_its_commit(self):
+        with mock.patch.dict("os.environ", {"CROWLER_VERSION": "v9.9.9"}), mock.patch.object(_crowler, "checkout"), \
+                mock.patch("sys.stderr", new_callable=io.StringIO) as said:
+            with self.assertRaises(SystemExit):
+                _crowler.fetch_sources()
+            self.assertIn("CROWLER_SRC_SHA", said.getvalue())
+            _crowler.os.environ["CROWLER_SRC_SHA"] = "a" * 40
+            _crowler.fetch_sources()
+
+    def test_the_setup_changes_with_the_files_mounted(self):
+        _crowler.home().mkdir(parents=True)
+        (_crowler.home() / "config.yaml").write_text("a: 1\n")
+        (self.root / "crowler" / "rules").mkdir(parents=True)
+        rule = self.root / "crowler" / "rules" / "a-ruleset.json"
+        rule.write_text("{}")
+
+        def setup():
+            _crowler.record_setup()
+            return self.env()["CROWLER_SETUP"]
+
+        first = setup()
+        self.assertEqual(setup(), first)
+        rule.write_text("{ }")
+        second = setup()
+        self.assertNotEqual(second, first)
+        (_crowler.home() / "config.yaml").write_text("a: 2\n")
+        self.assertNotIn(setup(), (first, second))
 
     def test_every_library_rule_reads_a_version_with_the_plugin(self):
         here = HERE.parent / "crowler"

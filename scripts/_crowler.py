@@ -5,18 +5,19 @@
 """The CROWler beside the stack: ``./scripts/up --crowler``.
 
 The CROWler (github.com/pzaino/thecrowler) is the heavier web crawler Amass
-hands sites to (options.crowler in config/config.yaml). Its engine and API
-are built from a pinned commit of its source with its own Dockerfiles, its
-database is PostgreSQL in a container of its own, and its browser is the
-image its maintainer publishes. Nothing of it listens on the host.
+hands sites to (options.crowler in config/config.yaml). Its engine, API and
+browser are the images its maintainer publishes, and its database is
+PostgreSQL in a container of its own. Nothing of it listens on the host.
 
 What this module does, in order:
 
 1. fetches the CROWler's source and its integration configuration for Amass
    (github.com/pzaino/thecrowler-amass-integration), each at a pinned commit,
-   into data/crowler;
+   into data/crowler: its database's schema and its password hashing are
+   used from there;
 2. writes the CROWler's config.yaml from that configuration, with the few
-   settings Amass needs changed (OVERRIDES);
+   settings Amass needs changed (OVERRIDES), for compose.yaml to mount into
+   its containers with this stack's rules and plugins;
 3. generates the CROWler's passwords and token secret in .env, once;
 4. gives the CROWler an account for Amass, and stores the account encrypted
    in the Asset Database, where the engine finds it (CROWler username and
@@ -29,6 +30,7 @@ It never prints a password, a hash or a secret.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -39,10 +41,13 @@ from pathlib import Path
 
 import _lifecycle as lifecycle
 
-# The commits this stack was written against. CROWLER_SRC_SHA and
-# CROWLER_CONFIG_SHA (environment or .env) name others.
+# The release this stack was written against, whose images compose.yaml runs
+# (CROWLER_VERSION, the same there), and its commit. CROWLER_VERSION names
+# another, with its commit in CROWLER_SRC_SHA; CROWLER_CONFIG_SHA another
+# commit of the configuration (environment or .env).
+CROWLER_VERSION = "v2.3.3"
 CROWLER_REPOSITORY = "https://github.com/pzaino/thecrowler.git"
-CROWLER_SHA = "c7d78f4853dc9df81c558fda7381c4e457453cfc"
+CROWLER_SHA = "1f96b0033cb6d899c7c3da523097e825250d586d"
 INTEGRATION_REPOSITORY = "https://github.com/pzaino/thecrowler-amass-integration.git"
 INTEGRATION_SHA = "e07a1c44bdd9c2b1dc91abafa314d31b8a6b4c97"
 
@@ -59,7 +64,6 @@ DEFAULT_BROWSERS = 4
 MAX_BROWSERS = 8
 # the name of the one browser the maintainer's configuration is written for
 FIRST_BROWSER = "crowler-vdi-1"
-BUILT = ["crowler-engine", "crowler-api"]
 
 # The CROWler never removes a screenshot, and takes a new one of each site
 # every run. Each start of the CROWler therefore removes the screenshots
@@ -195,8 +199,8 @@ def checkout(repository: str, sha: str, directory: Path) -> None:
     git(directory, "remote", "remove", "origin")
     steps = (("remote", "add", "origin", repository),
              ("fetch", "-q", "--depth", "1", "origin", sha),
-             # the checkout is this script's own: what it changed in the last
-             # commit's files (SOURCE_PATCHES, config.yaml) gives way
+             # the checkout is this script's own: what an earlier version of
+             # it changed there gives way
              ("checkout", "-q", "--force", "--detach", "FETCH_HEAD"))
     for step in steps:
         proc = git(directory, *step)
@@ -205,90 +209,16 @@ def checkout(repository: str, sha: str, directory: Path) -> None:
     print(f"Fetched {repository} at {sha[:12]}")
 
 
-def fetch_sources() -> str:
-    """Fetches the CROWler's source and its configuration for Amass, and
-    returns the source's commit."""
-    sha = lifecycle.resolve_setting("CROWLER_SRC_SHA", CROWLER_SHA)
-    checkout(CROWLER_REPOSITORY, sha, source_dir())
+def fetch_sources() -> None:
+    """Fetches the CROWler's source and its configuration for Amass."""
+    version = lifecycle.resolve_setting("CROWLER_VERSION", CROWLER_VERSION)
+    sha = lifecycle.resolve_setting("CROWLER_SRC_SHA")
+    if version != CROWLER_VERSION and not sha:
+        lifecycle.fail(f"CROWLER_VERSION is {version}. Set CROWLER_SRC_SHA to that release's commit too: its "
+                       "database's schema comes from there.")
+    checkout(CROWLER_REPOSITORY, sha or CROWLER_SHA, source_dir())
     checkout(INTEGRATION_REPOSITORY, lifecycle.resolve_setting("CROWLER_CONFIG_SHA", INTEGRATION_SHA),
              home() / "integration")
-    os.environ["CROWLER_SRC_SHA"] = sha
-    return sha
-
-
-# --------------------------------------------------------------------------- #
-# Changes to the CROWler's source
-# --------------------------------------------------------------------------- #
-# Fields of the CROWler's Go structs that are read from JSON under another
-# name than the one their data has, each as the file, the struct, the field,
-# the name it has and the name it is given. They are changed in the checkout
-# before it is built.
-SOURCE_PATCHES = [
-    # The browser's network log names a response's status "status". The
-    # CROWler reads it as "statusCode", so it keeps 0 for every answer, and
-    # Amass stores none of the pages' answers.
-    ("pkg/crawler/types.go", "LogResponseInfo", "StatusCode", "statusCode", "status"),
-]
-
-
-def retag(text: str, struct: str, field: str, old: str, new: str) -> str:
-    """Returns Go source in which the struct's field is read from JSON under
-    the name new in place of old. Source that already reads it under new is
-    returned as it is. It fails when the struct, or the field under one of
-    the two names, is not found: the source is not the one this was written
-    for."""
-    body = re.search(r"(?ms)^type " + re.escape(struct) + r" struct \{\n(.*?)^\}", text)
-    if not body:
-        raise ValueError(f"struct {struct} not found")
-    tagged = re.compile(r'(?m)^(\s+' + re.escape(field) + r'\s+\S+\s+`json:")([^",`]+)((?:,[^"`]*)?"`)')
-    found = tagged.findall(body.group(1))
-    if len(found) != 1:
-        raise ValueError(f"{struct}.{field} found {len(found)} times with a JSON name, expected once")
-    if found[0][1] == new:
-        return text
-    if found[0][1] != old:
-        raise ValueError(f"{struct}.{field} is read as {found[0][1]!r}, expected {old!r}")
-    changed = tagged.sub(lambda m: m.group(1) + new + m.group(3), body.group(1), count=1)
-    return text[:body.start(1)] + changed + text[body.end(1):]
-
-
-# What this stack adds to the CROWler: its rulesets and the plugins they call,
-# kept in this repository and copied into the checkout before it is built
-# (the CROWler's Dockerfiles take rules/ and plugins/ into its images).
-ADDED = (("rules", "*.json"), ("plugins", "*.js"))
-
-
-def added_dir() -> Path:
-    return lifecycle.ROOT / "crowler"
-
-
-def install_added() -> None:
-    """Copies this stack's rulesets and plugins into the CROWler's checkout.
-    A file is written only when it is new or has changed, so a start that
-    changes nothing rebuilds nothing."""
-    for folder, pattern in ADDED:
-        target = source_dir() / folder
-        for src in sorted((added_dir() / folder).glob(pattern)):
-            target.mkdir(parents=True, exist_ok=True)
-            dst = target / src.name
-            if not dst.is_file() or dst.read_bytes() != src.read_bytes():
-                dst.write_bytes(src.read_bytes())
-
-
-def patch_source() -> None:
-    """Applies SOURCE_PATCHES to the CROWler's checkout."""
-    for path, struct, field, old, new in SOURCE_PATCHES:
-        target = source_dir() / path
-        if not target.is_file():
-            lifecycle.fail(f"the CROWler's source has no {path}. "
-                           "CROWLER_SRC_SHA names source this stack was not written for.")
-        text = target.read_text()
-        try:
-            patched = retag(text, struct, field, old, new)
-        except ValueError as err:
-            lifecycle.fail(f"{path}: {err}. CROWLER_SRC_SHA names source this stack was not written for.")
-        if patched != text:
-            target.write_text(patched)
 
 
 # --------------------------------------------------------------------------- #
@@ -440,8 +370,9 @@ def configuration(base: str, hosts: list) -> str:
 
 
 def write_configuration() -> None:
-    """Writes config.yaml into the CROWler's source, where its Dockerfiles
-    take it from. It holds no secret: those are read from the environment."""
+    """Writes data/crowler/config.yaml, which compose.yaml mounts into the
+    CROWler's containers. It holds no secret: those are read from the
+    environment."""
     base = home() / "integration" / "config.yaml"
     if not base.is_file():
         lifecycle.fail(f"the CROWler's configuration for Amass has no config.yaml ({base})")
@@ -449,9 +380,20 @@ def write_configuration() -> None:
         text = configuration(base.read_text(), browser_hosts(browsers()))
     except ValueError as err:
         lifecycle.fail(f"{err}. CROWLER_CONFIG_SHA names a configuration this stack was not written for.")
-    target = source_dir() / "config.yaml"
+    target = home() / "config.yaml"
     if not target.exists() or target.read_text() != text:
         target.write_text(text)
+
+
+def record_setup() -> None:
+    """Writes to .env a digest of the files compose.yaml mounts into the
+    CROWler's containers (its configuration, and this stack's rules and
+    plugins). The containers carry it as a label, so Compose makes them again
+    when one of the files has changed, and leaves them alone otherwise."""
+    digest = hashlib.sha256()
+    for path in [home() / "config.yaml"] + sorted((lifecycle.ROOT / "crowler").rglob("*.*")):
+        digest.update(path.name.encode() + b"\0" + path.read_bytes() + b"\0")
+    lifecycle.set_dotenv_values({"CROWLER_SETUP": digest.hexdigest()[:16]})
 
 
 # --------------------------------------------------------------------------- #
@@ -675,23 +617,21 @@ def configure() -> None:
 # --------------------------------------------------------------------------- #
 def prepare() -> None:
     """What must be in place before Compose reads the CROWler's services:
-    the sources with this stack's changes, the configuration and the
-    secrets."""
+    the source, the configuration and the secrets."""
     fetch_sources()
-    patch_source()
-    install_added()
     write_configuration()
+    record_setup()
     ensure_secrets()
 
 
 def start(base) -> None:
-    """Builds and starts the CROWler. The stack's database must be up: the
-    account is stored there."""
+    """Starts the CROWler. The stack's database must be up: the account is
+    stored there."""
     base = base + ["--profile", PROFILE]
     days = image_days()
     project = lifecycle.compose_config_json(base).get("name", "amass")
-    print("Building the CROWler's engine and API from source (the first build takes several minutes)...")
-    lifecycle.run(base + ["build"] + BUILT, check=True)
+    print("Downloading the CROWler's images (the first time takes a few minutes)...")
+    lifecycle.run(base + ["pull", "--policy", "missing", DATABASE] + SERVICES, check=True)
     print("Starting the CROWler's database...")
     lifecycle.run(base + ["up", "-d", "--wait", "--wait-timeout", "300", DATABASE], check=True)
     ensure_account(base, project)

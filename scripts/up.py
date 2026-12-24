@@ -14,7 +14,7 @@ or ``.\scripts\up.ps1`` on Windows) or directly: ``python3 scripts/up.py [option
   up --local [PATH]  build amass from a local checkout (default ../amass)
   up --branch NAME   build amass and asset-db from a branch or a tag
   up --chat          also start the Open WebUI chat UI (implies/with --llm)
-  up --crowler       also build and start the CROWler, the heavier web crawler
+  up --crowler       also start the CROWler, the heavier web crawler
   up --no-crowler    stop the CROWler and leave it out
 
 The first run asks whether to enable LLM features and records the answer in
