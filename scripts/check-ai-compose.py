@@ -97,9 +97,12 @@ def main():
     assert services["ai"]["build"]["dockerfile"] == "Dockerfile.ai", (
         "AI CLI must use the development Amass image build")
 
+    # only the HTTP MCP server, whose operator link saves configurations,
+    # may write the configuration folder
     for svc in ("ai", "mcp"):
         mounts = services[svc].get("volumes", [])
-        assert any(v.get("target") == "/.config/amass" and v.get("read_only") for v in mounts), svc
+        config = [v for v in mounts if v.get("target") == "/.config/amass"]
+        assert config and bool(config[0].get("read_only")) == (svc != "mcp"), svc
         assert any(v.get("target") == "/data" and not v.get("read_only") for v in mounts), svc
 
     # the export that writes files into ./output: opt-in, reads the
@@ -147,7 +150,8 @@ def main():
     for key in ("AMASS_MCP_OPERATOR_TOKEN", "AMASS_MCP_PUBLIC_URL", "AMASS_MCP_RUN_JOURNAL", "AMASS_REVIEW_JOURNAL"):
         assert key in env, f"mcp lacks {key}"
     writable = [v for v in services["mcp"].get("volumes", []) if not v.get("read_only")]
-    assert {v.get("target") for v in writable} <= {"/data"}, "mcp may write only its data directory"
+    assert {v.get("target") for v in writable} <= {"/data", "/.config/amass"}, (
+        "mcp may write only its data directory and the configuration folder")
 
     for name in ("ollama", "ollama-pull", "open-webui"):
         image = services[name]["image"]

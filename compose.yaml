@@ -392,7 +392,9 @@ services:
       # under this key, where the engine finds them.
       AMASS_SECRETS_KEY_FILE: /data/.secrets-key
     volumes:
-      - ./config:/.config/amass:ro
+      # written only when the operator saves a file on the Settings page
+      # of the web interface, or approves apply_config
+      - ./config:/.config/amass:rw
       - ./data/state:/data:rw
       # Read-only: vuln-refresh keeps the vulnerability data current.
       - ./data:/amass-data:ro

@@ -21,3 +21,8 @@ config/logs/*.pid
 # Files the export-files service writes (docker compose run --rm export-files)
 /output/*
 !/output/README.md
+
+# configurations saved in the web interface may name clients and targets
+/config/*.yaml
+/config/*.yml
+/config/*.previous
