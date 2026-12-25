@@ -651,7 +651,8 @@ services:
         /usr/local/bin/docker-entrypoint.sh postgres -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=top
 
   neo4j:
-    image: neo4j:latest
+    # the long-term release of Neo4j 5, which asset-db is tested with
+    image: neo4j:5.26.35
     container_name: ${AMASS_NAMESPACE:-amass}-neo4j
     networks:
       - amass
@@ -708,7 +709,7 @@ services:
     entrypoint: /bin/post_serv
 
   syslog:
-    image: lscr.io/linuxserver/syslog-ng:latest
+    image: lscr.io/linuxserver/syslog-ng:4.11.0
     container_name: ${AMASS_NAMESPACE:-amass}-syslog
     networks:
       - amass

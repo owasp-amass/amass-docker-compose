@@ -165,6 +165,15 @@ class BaseImages(unittest.TestCase):
             self.assertRegex(build, r"^golang:\d+\.\d+\.\d+-alpine\d+\.\d+$")
             self.assertEqual("alpine:" + build.rpartition("-alpine")[2], final, name)
 
+    def test_no_service_runs_whatever_is_newest(self):
+        compose = (HERE.parent / "compose.yaml").read_text()
+        images = re.findall(r"^\s+image: (\S+)", compose, re.M)
+        self.assertIn("neo4j:5.26.35", images)
+        for image in images:
+            self.assertNotIn(":latest", image)
+            if "/" in image or image.startswith(("neo4j", "postgres")):  # one that is pulled
+                self.assertRegex(image, r":[^/]*\d")
+
 
 class AmassImageName(unittest.TestCase):
     """The image is named after the version of the Amass source built."""
