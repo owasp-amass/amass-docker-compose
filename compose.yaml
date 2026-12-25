@@ -676,7 +676,9 @@ services:
       retries: 5
 
   postal:
-    build: https://github.com/owasp-amass/libpostal-rest-api.git#main
+    # one commit, not a branch: every start builds the address parser from the
+    # same source. Raise it with a release, when the parser has changed.
+    build: https://github.com/owasp-amass/libpostal-rest-api.git#377b0b5882991b7c306caec98430639cd241b676
     container_name: ${AMASS_NAMESPACE:-amass}-postal
     networks:
       - amass

@@ -136,6 +136,10 @@ class PostalImage(unittest.TestCase):
         self.said = out.getvalue()
         return ran
 
+    def test_it_is_built_from_one_commit(self):
+        compose = (HERE.parent / "compose.yaml").read_text()
+        self.assertRegex(compose, r"build: https://github\.com/owasp-amass/libpostal-rest-api\.git#[0-9a-f]{40}\n")
+
     def test_a_build_that_works_is_all(self):
         self.assertEqual(self.start(0), [BASE + ["build", "postal"]])
         self.assertEqual((self.stopped, self.said), (False, ""))
