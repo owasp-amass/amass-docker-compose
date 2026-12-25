@@ -2,6 +2,8 @@
 # Use of this source code is governed by Apache 2 LICENSE that can be found in the LICENSE file.
 # SPDX-License-Identifier: Apache-2.0
 """Tests of the stack's start: python3 -m unittest scripts/test_lifecycle.py"""
+import contextlib
+import io
 import json
 import subprocess
 import sys
@@ -103,11 +105,51 @@ class AssetDatabaseImage(unittest.TestCase):
         # with no commit resolved, nothing says the image is current
         self.assertEqual(self.start(COMMIT, commit=""), build)
 
-    def test_the_start_forces_no_build_and_postal_is_built_as_before(self):
+    def test_the_start_forces_no_build_and_postal_is_built_first(self):
         source = (HERE / "_lifecycle.py").read_text()
         self.assertNotIn('"up", "-d", "--build"', source)
         # postal's own build comes before the core services start
-        self.assertLess(source.index('["build", "postal"]'), source.index('"900"] + CORE_SERVICES'))
+        self.assertLess(source.index('    postal_build(base)\n'), source.index('"900"] + CORE_SERVICES'))
+
+
+class PostalImage(unittest.TestCase):
+    """A start goes on with the address parser it has when Docker cannot read
+    its source."""
+
+    def start(self, built, inspected=0, service=None):
+        ran = []
+
+        def run(cmd, **kwargs):
+            ran.append(cmd)
+            return mock.Mock(returncode=built if "build" in cmd else inspected)
+
+        config = {"name": "amass-stack", "services": {"postal": service or {}}}
+        out = io.StringIO()
+        with mock.patch.object(_lifecycle, "run", side_effect=run), \
+                mock.patch.object(_lifecycle, "compose_config_json", return_value=config), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            try:
+                _lifecycle.postal_build(BASE)
+                self.stopped = False
+            except SystemExit:
+                self.stopped = True
+        self.said = out.getvalue()
+        return ran
+
+    def test_a_build_that_works_is_all(self):
+        self.assertEqual(self.start(0), [BASE + ["build", "postal"]])
+        self.assertEqual((self.stopped, self.said), (False, ""))
+
+    def test_the_earlier_image_is_used(self):
+        self.assertEqual(self.start(1)[-1], ["docker", "image", "inspect", "amass-stack-postal"])
+        self.assertFalse(self.stopped)
+        self.assertIn("earlier start is used (amass-stack-postal)", self.said)
+        self.assertEqual(self.start(1, service={"image": "postal:1"})[-1][-1], "postal:1")
+
+    def test_without_one_the_start_stops_and_says_why(self):
+        self.start(1, inspected=1)
+        self.assertTrue(self.stopped)
+        self.assertIn("could not reach it", self.said)
 
 
 class AmassImageName(unittest.TestCase):

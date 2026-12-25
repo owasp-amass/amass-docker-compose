@@ -462,6 +462,22 @@ def assetdb_image_files(sha: str) -> str:
     return digest.hexdigest()
 
 
+def postal_build(base) -> None:
+    """Builds the address parser (libpostal), whose source Docker reads from
+    GitHub at every start. When that fails, the image of an earlier start is
+    used, so a start does not depend on GitHub being reached."""
+    if run(base + ["build", "postal"]).returncode == 0:
+        return
+    config = compose_config_json(base)
+    image = config["services"]["postal"].get("image") or f"{config['name']}-postal"
+    if run(["docker", "image", "inspect", image],
+           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+        fail(f"the address parser could not be built, and there is no image {image} from an earlier start.\n"
+             "Its source is on GitHub: when the message above says that Docker could not reach it, check\n"
+             "Docker's network and proxy settings, restart Docker, and start again.")
+    print(f"The address parser could not be built: the image of an earlier start is used ({image}).")
+
+
 def assetdb_build_if_stale(base) -> None:
     """Builds the Asset Database's image when there is none, or when the files
     it is made of have changed since the one in place was built. Any other
@@ -739,10 +755,10 @@ def up_main(argv=None) -> None:
         check_model_keys(base)
     print("Starting Amass collection and the classifier...")
     run(base + ["up", "-d", "--force-recreate", "--no-deps", "classifier"], check=True)
-    # postal is built at every start, as it always was. The start itself
+    # postal is built at every start when it can be. The start itself
     # forces no build: --build there would also build assetdb, whose image is
     # built above only when the files it is made of have changed.
-    run(base + ["build", "postal"], check=True)
+    postal_build(base)
     run(base + ["up", "-d", "--wait", "--wait-timeout", "900"] + CORE_SERVICES,
         check=True)
     # each query's time, for amass db query-stats (a database made before
