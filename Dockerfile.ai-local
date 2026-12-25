@@ -5,7 +5,7 @@
 # The same image as Dockerfile.ai, with Amass built from a LOCAL checkout (the
 # "amass-src" build context, set by compose.local-src.yaml), so changes can be
 # tested before they are pushed: ./scripts/up --local.
-FROM golang:1.27.5-alpine AS build
+FROM golang:1.27.5-alpine3.25 AS build
 RUN apk --no-cache add git ca-certificates
 ARG ASSETDB_SHA
 WORKDIR /src
@@ -27,7 +27,7 @@ RUN for name in amass amass-mcp amass-mcp-http \
     test -x "/go/bin/$name" || { echo >&2 "ERROR: required executable /go/bin/$name was not built from the local checkout"; exit 1; }; \
   done
 
-FROM alpine:latest
+FROM alpine:3.25
 # Default 1000:1000 works for most Linux host bind mounts; configurable for
 # other hosts without running the inference client as root.
 ARG AMASS_UID=1000

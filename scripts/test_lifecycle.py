@@ -5,6 +5,7 @@
 import contextlib
 import io
 import json
+import re
 import subprocess
 import sys
 import unittest
@@ -154,6 +155,15 @@ class PostalImage(unittest.TestCase):
         self.start(1, inspected=1)
         self.assertTrue(self.stopped)
         self.assertIn("could not reach it", self.said)
+
+
+class BaseImages(unittest.TestCase):
+    def test_both_dockerfiles_name_the_same_alpine_linux(self):
+        for name in ("Dockerfile.ai", "Dockerfile.ai-local"):
+            text = (HERE.parent / name).read_text()
+            build, final = re.findall(r"^FROM (\S+)", text, re.M)
+            self.assertRegex(build, r"^golang:\d+\.\d+\.\d+-alpine\d+\.\d+$")
+            self.assertEqual("alpine:" + build.rpartition("-alpine")[2], final, name)
 
 
 class AmassImageName(unittest.TestCase):

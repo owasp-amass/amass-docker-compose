@@ -5,7 +5,7 @@
 # The Amass image of this Compose project: every Amass program, built from the
 # commits scripts/up resolved. It never replaces the published
 # owaspamass/amass:latest.
-FROM golang:1.27.5-alpine AS build
+FROM golang:1.27.5-alpine3.25 AS build
 RUN apk --no-cache add git ca-certificates
 # The commits to build. Being commits and not branch names, they make Docker
 # build again exactly when the source changed.
@@ -32,7 +32,7 @@ RUN for name in amass amass-mcp amass-mcp-http \
     test -x "/go/bin/$name" || { echo >&2 "ERROR: required executable /go/bin/$name was not installed from pinned Amass commit $AMASS_SHA"; exit 1; }; \
   done
 
-FROM alpine:latest
+FROM alpine:3.25
 # Default 1000:1000 works for most Linux host bind mounts; configurable for
 # other hosts without running the inference client as root.
 ARG AMASS_UID=1000
