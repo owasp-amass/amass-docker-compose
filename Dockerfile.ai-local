@@ -8,6 +8,8 @@
 FROM golang:1.27.5-alpine3.25 AS build
 RUN apk --no-cache add git ca-certificates
 ARG ASSETDB_SHA
+# The version this Amass reports; scripts/up names it.
+ARG AMASS_BUILD
 WORKDIR /src
 RUN test -n "$ASSETDB_SHA" \
  || { echo >&2 "ERROR: no asset-db commit to build; start the stack with ./scripts/up --local"; exit 1; }
@@ -20,7 +22,8 @@ COPY --from=amass-src . /src/amass
 WORKDIR /src/amass
 RUN printf 'Building local Amass checkout with asset-db@%s\n' "$ASSETDB_SHA" \
  && go mod edit -replace=github.com/owasp-amass/asset-db=../asset-db \
- && CGO_ENABLED=0 GOMAXPROCS=2 go install -p 1 -trimpath -ldflags="-s -w" ./...
+ && CGO_ENABLED=0 GOMAXPROCS=2 go install -p 1 -trimpath \
+    -ldflags="-s -w -X $(go list -m)/internal/afmt.version=$AMASS_BUILD" ./...
 RUN for name in amass amass-mcp amass-mcp-http \
   amass-classifier amass-classifier-train amass-llm-provider-health \
   oam_enum amass_engine ae_isready oam_assoc; do \

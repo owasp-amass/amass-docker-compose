@@ -178,32 +178,24 @@ class BaseImages(unittest.TestCase):
 class AmassImageName(unittest.TestCase):
     """The image is named after the version of the Amass source built."""
 
-    def checkout(self, text):
-        import tempfile
-        root = Path(tempfile.mkdtemp())
-        path = root / _lifecycle.AMASS_VERSION_FILE
-        path.parent.mkdir(parents=True)
-        path.write_text(text)
-        return str(root)
+    def test_a_release_names_both(self):
+        for tag in ("v6.0.0", "v6.1.0-rc.1"):
+            self.assertEqual(_lifecycle.amass_version(tag, COMMIT), (tag, tag))
 
-    def test_a_local_checkouts_version(self):
-        local = self.checkout('package afmt\n\nvar (\n\tVersion = "v5.1.3"\n)\n')
-        self.assertEqual(_lifecycle.amass_version(local, "local"), "v5.1.3")
+    def test_a_branch_names_the_image_and_its_commit_the_version(self):
+        for ref, name in (("develop", "develop"), ("feature/new-thing", "feature-new-thing"), ("v6", "v6"),
+                          ("-", "dev")):
+            self.assertEqual(_lifecycle.amass_version(ref, COMMIT), (name, f"{name}-{COMMIT[:12]}"))
 
-    def test_a_commits_version(self):
-        resp = mock.MagicMock()
-        resp.__enter__.return_value.read.return_value = b'const x = 1\nvar Version = "v5.2.0"\n'
-        with mock.patch.object(_lifecycle.urllib.request, "urlopen", return_value=resp) as urlopen:
-            self.assertEqual(_lifecycle.amass_version("", COMMIT), "v5.2.0")
-        self.assertIn(f"/owasp-amass/amass/{COMMIT}/internal/afmt/print.go", urlopen.call_args[0][0])
+    def test_a_local_checkout_is_described(self):
+        self.assertEqual(_lifecycle.amass_version("develop", "local", "v6.0.0-3-g0123456-dirty"),
+                         ("local", "v6.0.0-3-g0123456-dirty"))
 
-    def test_dev_when_unread_or_unusable(self):
-        with mock.patch("builtins.print"):
-            with mock.patch.object(_lifecycle.urllib.request, "urlopen",
-                                   side_effect=_lifecycle.urllib.error.URLError("offline")):
-                self.assertEqual(_lifecycle.amass_version("", COMMIT), "dev")
-            self.assertEqual(_lifecycle.amass_version(self.checkout('Version = "v5 beta"\n'), "local"), "dev")
-            self.assertEqual(_lifecycle.amass_version(self.checkout("package afmt\n"), "local"), "dev")
+    def test_both_builds_set_the_version(self):
+        for name in ("Dockerfile.ai", "Dockerfile.ai-local"):
+            text = (Path(_lifecycle.__file__).resolve().parent.parent / name).read_text()
+            self.assertIn("ARG AMASS_BUILD\n", text, name)
+            self.assertIn("/internal/afmt.version=$AMASS_BUILD", text, name)
 
     def test_the_version_is_kept_for_later_commands(self):
         import argparse
@@ -211,11 +203,11 @@ class AmassImageName(unittest.TestCase):
         with mock.patch.object(_lifecycle, "guard_glued_env_key"), \
                 mock.patch.object(_lifecycle, "resolve_setting", side_effect=lambda k, d="": d), \
                 mock.patch.object(_lifecycle, "resolve_remote_sha", return_value=COMMIT), \
-                mock.patch.object(_lifecycle, "amass_version", return_value="v5.1.3"), \
+                mock.patch.object(_lifecycle, "amass_version", return_value=("develop", "develop-0123456")), \
                 mock.patch.object(_lifecycle, "set_dotenv_values") as kept, \
                 mock.patch.dict("os.environ", {}), mock.patch("builtins.print"):
             _lifecycle.resolve_revisions(args)
-        kept.assert_called_with({"AMASS_VERSION": "v5.1.3"})
+        kept.assert_called_with({"AMASS_VERSION": "develop"})
 
 
 class WhatIsBuilt(unittest.TestCase):
@@ -253,7 +245,7 @@ class WhatIsBuilt(unittest.TestCase):
                     mock.patch.object(_lifecycle, "resolve_setting", return_value=""), \
                     mock.patch.object(_lifecycle, "read_env_file", side_effect=lambda p, k: pins[k]), \
                     mock.patch.object(_lifecycle, "resolve_remote_sha", return_value=COMMIT) as asked, \
-                    mock.patch.object(_lifecycle, "amass_version", return_value="v6.0.0"), \
+                    mock.patch.object(_lifecycle, "amass_version", return_value=("v6.0.0", "v6.0.0")), \
                     mock.patch.object(_lifecycle, "set_dotenv_values"), \
                     mock.patch.dict("os.environ", {}), mock.patch("builtins.print"):
                 _lifecycle.resolve_revisions(argparse.Namespace(branch=branch, local=None))

@@ -202,11 +202,8 @@ def resolve_remote_sha(repository: str, ref: str) -> str:
     fail(f"{repository} has no branch or tag {ref}, or GitHub did not answer")
 
 
-# The file that holds Amass's version, and the version line in it.
-AMASS_VERSION_FILE = "internal/afmt/print.go"
-AMASS_VERSION_LINE = re.compile(r'^\s*(?:var\s+)?Version\s*=\s*"([^"]+)"', re.M)
-# A version usable as an image tag; any other is not used.
-IMAGE_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+# The tag of a release: v6.0.0, v6.1.0-rc.1
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+[A-Za-z0-9_.-]{0,100}")
 
 
 def read_source(repository: str, sha: str, path: str) -> bytes:
@@ -216,23 +213,17 @@ def read_source(repository: str, sha: str, path: str) -> bytes:
         return resp.read()
 
 
-def amass_version(local: str, sha: str) -> str:
-    """The version of the Amass source being built, read from its own
-    afmt.Version: the local checkout's, or the resolved commit's. The image
-    is named amass:<version> (compose.yaml); "dev" when it cannot be read."""
-    try:
-        if local:
-            text = Path(local, AMASS_VERSION_FILE).read_text()
-        else:
-            text = read_source("amass", sha, AMASS_VERSION_FILE).decode("utf-8", "replace")
-    except OSError as err:
-        print(f"Amass's version was not read ({err}); the image is named amass:dev")
-        return "dev"
-    found = AMASS_VERSION_LINE.search(text)
-    if not found or not IMAGE_TAG.fullmatch(found.group(1)):
-        print(f"{AMASS_VERSION_FILE} names no version usable as a tag; the image is named amass:dev")
-        return "dev"
-    return found.group(1)
+def amass_version(ref: str, sha: str, described: str = "") -> tuple[str, str]:
+    """The name of the image, amass:<name> (compose.yaml), and the version the
+    Amass in it reports. A release's tag is both. Of a branch the image has the
+    name, so the next commit's image replaces it, and the version its commit
+    too. A local checkout, which has a description, is amass:local."""
+    if described:
+        return "local", described
+    if RELEASE_TAG.fullmatch(ref):
+        return ref, ref
+    name = re.sub(r"[^A-Za-z0-9_.-]", "-", ref).lstrip(".-")[:100] or "dev"
+    return name, f"{name}-{sha[:12]}"
 
 
 def guard_glued_env_key() -> None:
@@ -272,7 +263,7 @@ def resolve_revisions(args) -> bool:
     # --local is passed. AMASS_LOCAL_SRC in the environment/.env is not an
     # auto-trigger; it merely supplies the default path for a bare --local.
     # Without --local, the build always comes from GitHub (pinned or --branch).
-    local_amass = ""
+    local_amass = local_desc = ""
     if args.local is not None:
         local_amass = args.local or resolve_setting("AMASS_LOCAL_SRC") or "../amass"
 
@@ -280,7 +271,7 @@ def resolve_revisions(args) -> bool:
         local_amass = validate_local_amass(local_amass)
         os.environ["AMASS_LOCAL_SRC"] = local_amass
         os.environ["AMASS_SRC_SHA"] = "local"
-        desc = run(["git", "-C", local_amass, "describe", "--always", "--dirty"],
+        desc = run(["git", "-C", local_amass, "describe", "--tags", "--always", "--dirty"],
                    capture_output=True, text=True)
         branch = run(["git", "-C", local_amass, "branch", "--show-current"],
                      capture_output=True, text=True)
@@ -291,7 +282,8 @@ def resolve_revisions(args) -> bool:
         os.environ["AMASS_SRC_SHA"] = resolve_remote_sha("amass", amass_ref)
 
     os.environ["ASSETDB_SRC_SHA"] = resolve_remote_sha("asset-db", assetdb_ref)
-    os.environ["AMASS_VERSION"] = amass_version(local_amass, os.environ["AMASS_SRC_SHA"])
+    os.environ["AMASS_VERSION"], os.environ["AMASS_BUILD"] = amass_version(
+        amass_ref, os.environ["AMASS_SRC_SHA"], local_desc)
     # kept in .env, so every later Compose command (bin/amass, scripts/down,
     # docker compose itself) names the image this start built
     set_dotenv_values({"AMASS_VERSION": os.environ["AMASS_VERSION"]})
@@ -827,7 +819,7 @@ def print_revisions() -> None:
     """Prints shell exports of what would be built, for smoke-ai-image.sh."""
     with contextlib.redirect_stdout(sys.stderr):
         resolve_revisions(argparse.Namespace(branch=None, local=None))
-    for key in ("AMASS_SRC_SHA", "ASSETDB_SRC_SHA", "AMASS_VERSION"):
+    for key in ("AMASS_SRC_SHA", "ASSETDB_SRC_SHA", "AMASS_VERSION", "AMASS_BUILD"):
         print(f"export {key}={shlex.quote(os.environ[key])}")
 
 

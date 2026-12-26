@@ -11,6 +11,8 @@ RUN apk --no-cache add git ca-certificates
 # build again exactly when the source changed.
 ARG AMASS_SHA
 ARG ASSETDB_SHA
+# The version this Amass reports; scripts/up names it.
+ARG AMASS_BUILD
 WORKDIR /src
 RUN test -n "$AMASS_SHA" && test -n "$ASSETDB_SHA" \
  || { echo >&2 "ERROR: no commits to build; start the stack with ./scripts/up"; exit 1; }
@@ -23,7 +25,8 @@ WORKDIR /src/amass
 # Docker Desktop build filesystem (especially on linux/arm64). Limit Go build
 # concurrency and strip debug/symbol tables to lower peak disk consumption.
 RUN go mod edit -replace=github.com/owasp-amass/asset-db=../asset-db \
- && CGO_ENABLED=0 GOMAXPROCS=2 go install -p 1 -trimpath -ldflags="-s -w" ./...
+ && CGO_ENABLED=0 GOMAXPROCS=2 go install -p 1 -trimpath \
+    -ldflags="-s -w -X $(go list -m)/internal/afmt.version=$AMASS_BUILD" ./...
 # Fail in the builder stage with a specific missing executable instead of
 # an opaque final-stage COPY/checksum error.
 RUN for name in amass amass-mcp amass-mcp-http \
