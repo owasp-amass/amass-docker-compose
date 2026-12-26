@@ -22,16 +22,13 @@ options:
   # AMASS_USER and AMASS_PASSWORD values, respectively, in your .env file
   database: "postgres://amass:amass@localhost:5432/assetdb"
   bruteforce:
-    enabled: false
-    wordlists: # wordlist(s) to use that are specific to brute forcing
-      - "./wordlists/short-wordlist.txt"
-      #- "./wordlists/subdomains-top1mil-5000.txt"
-      #- "./wordlists/subdomains-top1mil-20000.txt"
-      #- "./wordlists/subdomains-top1mil-110000.txt"
+    enabled: false # true tries each word of a list in front of the domains and the subdomains found
+    # wordlists: # files to use instead of the list of common names that comes with Amass
+    #   - "./wordlists/subdomains-top1mil-5000.txt"
   alterations:
-    enabled: false
-    wordlists: # wordlist(s) to use that are specific to name alterations
-      - "./wordlists/alterations.txt"
+    enabled: false # true tries altered forms of the names found
+    # wordlists: # files to use instead of the list that comes with Amass
+    #   - "./wordlists/alterations.txt"
 
 transformations:
   default: # default, global values for transformations, if not specified in the transformation.

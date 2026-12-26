@@ -13,17 +13,14 @@ docker compose "${files[@]}" exec -T assetdb pg_isready -U postgres -d postgres
 docker compose "${files[@]}" exec -T engine /bin/ae_isready --host 127.0.0.1
 # The .invalid TLD is reserved; this checks indexed PostgreSQL lookup only,
 # never performs DNS resolution, collection, or inference.
-result="$(docker compose "${files[@]}" run --rm --no-deps ai \
-  -subject-type FQDN -subject-field name -subject-value amass-preflight-only.invalid \
-  -target-types Organization -format json search)"
-printf '%s\n' "$result" | python3 -c '
-import json,sys
-payload=json.load(sys.stdin)
-status=payload.get("status")
-if status not in ("not_found", "matched"):
-    sys.exit("unexpected indexed lookup result: "+str(status))
-if status=="matched":
-    sys.exit("reserved smoke-test FQDN unexpectedly exists in this database")
-print("PASS: OAM indexed asset lookup works against isolated PostgreSQL")
-'
+if result="$(docker compose "${files[@]}" run --rm --no-deps lens \
+  paths -d amass-preflight-only.invalid -to Organization 2>&1)"; then
+  echo "reserved smoke-test FQDN unexpectedly exists in this database" >&2
+  exit 1
+fi
+if [[ "$result" != *"is not a stored domain name"* ]]; then
+  echo "unexpected indexed lookup result: $result" >&2
+  exit 1
+fi
+echo "PASS: OAM indexed asset lookup works against isolated PostgreSQL"
 echo "PASS: engine API ready; no AI inference or Internet collection occurred"
