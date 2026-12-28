@@ -1,0 +1,15 @@
+# Proposals of newer releases of the actions the workflows use, each named
+# by its commit with the release beside it: a proposal changes both. Every
+# proposal is made against develop, where the work is done, once a week.
+# GitHub reads this file from the default branch.
+#
+# The images the stack runs are named in versions.env and compose.yaml, and
+# are raised by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2

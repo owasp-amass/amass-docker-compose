@@ -20,13 +20,15 @@ jobs:
     steps:
       -
         name: checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       -
         name: fetch amass on the same branch
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" https://github.com/owasp-amass/amass.git "$RUNNER_TEMP/amass"
       -
         name: setup Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ runner.temp }}/amass/go.mod
           cache-dependency-path: ${{ runner.temp }}/amass/go.sum
@@ -36,3 +38,12 @@ jobs:
         env:
           AMASS_DOCS_DIRS: ${{ github.workspace }}
         run: go test ./internal/docscheck
+      -
+        # the rules the amass repository keeps for its own workflows
+        # (its internal/buildchain test): actions named by commit, a token
+        # that only reads, nothing fetched and run, Dependabot against develop
+        name: check the workflows
+        working-directory: ${{ runner.temp }}/amass
+        env:
+          AMASS_BUILD_DIRS: ${{ github.workspace }}
+        run: go test -count=1 ./internal/buildchain
