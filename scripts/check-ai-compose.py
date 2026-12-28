@@ -67,6 +67,9 @@ def main():
         env = services[svc].get("environment", {})
         assert "AMASS_ENGINE_USER" in env and "AMASS_ENGINE_PASSWORD" in env, \
             f"{svc} lacks the engine API credentials"
+        # the credentials cross the stack's private network over plain HTTP,
+        # which the engine and its clients refuse unless told it is private
+        assert "AMASS_ENGINE_ALLOW_HTTP" in env, f"{svc} is not told the engine's network is private"
     # every service that reads the configuration is given the database's
     # address and password, for a configuration that names no database
     for svc in ("ai", "lens", "review", "db", "export", "export-files", "deliver", "secrets", "mcp", "mcp-stdio",

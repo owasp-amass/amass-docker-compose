@@ -56,6 +56,12 @@ x-engine-api-env: &engine-api-env
   # other services which variables to set.
   AMASS_ENGINE_USER: ${AMASS_ENGINE_USER:-amass}
   AMASS_ENGINE_PASSWORD: ${AMASS_ENGINE_PASSWORD:-}
+  # The password is sent with every request. Between hosts Amass sends and
+  # accepts it over HTTPS only; inside this stack the API is on the private
+  # Docker network and its port is published nowhere, so plain HTTP is
+  # allowed here. Remove this line, and give the engine AMASS_ENGINE_TLS_CERT
+  # and AMASS_ENGINE_TLS_KEY, before you publish the engine's port.
+  AMASS_ENGINE_ALLOW_HTTP: ${AMASS_ENGINE_ALLOW_HTTP:-true}
 
 services:
 
