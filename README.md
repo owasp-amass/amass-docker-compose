@@ -104,8 +104,8 @@ git pull
 
 `up` builds the versions named in `versions.env` and brings the database up to
 date. **Back up `.env`, `config/`, `assetdb/` and `data/` first**, with the stack
-stopped. `data/state/.secrets-key` opens the keys stored in the database, so keep
-the two together.
+stopped. `data/state/.secrets-key` opens the keys stored in the database: back up
+both, and store the two copies apart, since together they open every stored key.
 
 ## Documentation
 
