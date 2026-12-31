@@ -393,6 +393,30 @@ class Account(Rooted):
             for cmd in self.calls:
                 self.assertNotIn(password, " ".join(cmd))
 
+    def test_the_database_takes_the_password_of_env(self):
+        _crowler.match_password(["docker", "compose"])
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn("psql", self.calls[0])
+        # read in the container, which Compose gives .env's
+        self.assertEqual(self.inputs[0], "\\getenv password CROWLER_DB_PASSWORD\n"
+                                         "ALTER ROLE crowler WITH PASSWORD :'password';\n")
+
+    def test_a_password_that_cannot_be_set_stops_the_start(self):
+        refused = subprocess.CompletedProcess([], 3, "", 'role "crowler" does not exist')
+        with mock.patch.object(_lifecycle, "run", return_value=refused):
+            with self.assertRaises(SystemExit):
+                _crowler.match_password(["docker", "compose"])
+
+    def test_the_password_is_matched_before_the_crowler_starts(self):
+        order = []
+        with mock.patch.object(_lifecycle, "compose_config_json", return_value={"name": "amass"}), \
+                mock.patch.object(_crowler, "match_password", side_effect=lambda b: order.append("password")), \
+                mock.patch.object(_crowler, "ensure_account", side_effect=lambda b, p: order.append("account")), \
+                mock.patch.object(_crowler, "prune_images"), mock.patch.object(_crowler, "configure"):
+            _crowler.start(["docker", "compose"])
+        self.assertEqual(order, ["password", "account"])
+        self.assertTrue({"crowler-engine", "crowler-api"} <= set(self.calls[-1]))
+
     def test_a_hash_of_another_shape_is_refused(self):
         with mock.patch.object(_lifecycle, "run", return_value=done("'); DROP TABLE Users; --\n")):
             with self.assertRaises(SystemExit):

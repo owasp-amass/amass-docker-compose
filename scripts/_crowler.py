@@ -79,6 +79,7 @@ ENGINE = "crowler-engine"
 # The CROWler's database and the role its services use, as its integration
 # configuration names them.
 DATABASE_NAME = "SitesIndex"
+DATABASE_USER = "crowler"
 # Amass's account at the CROWler. Its role may add and remove sources and
 # read their pages, and may not administer accounts.
 ACCOUNT = "amass"
@@ -424,6 +425,17 @@ def psql(base, sql: str) -> subprocess.CompletedProcess:
                                  "-U", "postgres", "-d", DATABASE_NAME], input=sql, capture_output=True, text=True)
 
 
+def match_password(base) -> None:
+    """Gives the database's role the password .env holds, which the CROWler's
+    engine and API sign in with. The database keeps the one it was made with,
+    so with another .env (a new clone, a lost file) they would be refused and
+    wait for it for ever. The password is read inside the container: it is in
+    no command and no output."""
+    proc = psql(base, f"\\getenv password CROWLER_DB_PASSWORD\nALTER ROLE {DATABASE_USER} WITH PASSWORD :'password';\n")
+    if proc.returncode:
+        lifecycle.fail("the CROWler's database could not be given the password in .env:\n" + proc.stderr.strip())
+
+
 def account_seeded(base) -> bool:
     proc = psql(base, f"SELECT count(*) FROM Users u JOIN UserRoles ur ON ur.user_id = u.user_id "
                       f"JOIN AuthRoles r ON r.role_id = ur.role_id WHERE u.username = '{ACCOUNT}' "
@@ -636,6 +648,7 @@ def start(base) -> None:
     lifecycle.run(base + ["pull", "--policy", "missing", DATABASE] + SERVICES, check=True)
     print("Starting the CROWler's database...")
     lifecycle.run(base + ["up", "-d", "--wait", "--wait-timeout", "300", DATABASE], check=True)
+    match_password(base)
     ensure_account(base, project)
     print(f"Starting the CROWler's engine and API, and its {browsers()} browsers (CROWLER_BROWSERS)...")
     lifecycle.run(base + ["up", "-d", "--wait", "--wait-timeout", "600"] + SERVICES, check=True)
