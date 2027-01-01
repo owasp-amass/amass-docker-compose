@@ -45,9 +45,9 @@ import _lifecycle as lifecycle
 # (CROWLER_VERSION, the same there), and its commit. CROWLER_VERSION names
 # another, with its commit in CROWLER_SRC_SHA; CROWLER_CONFIG_SHA another
 # commit of the configuration (environment or .env).
-CROWLER_VERSION = "v2.3.3"
+CROWLER_VERSION = "v2.3.4"
 CROWLER_REPOSITORY = "https://github.com/pzaino/thecrowler.git"
-CROWLER_SHA = "1f96b0033cb6d899c7c3da523097e825250d586d"
+CROWLER_SHA = "5c04066a8f477e3359b6e3cf6a311a23f0de6c6f"
 INTEGRATION_REPOSITORY = "https://github.com/pzaino/thecrowler-amass-integration.git"
 INTEGRATION_SHA = "e07a1c44bdd9c2b1dc91abafa314d31b8a6b4c97"
 
@@ -111,11 +111,8 @@ OVERRIDES = [
     ("crawler", "collect_keywords", "true", "false"),
     ("crawler", "collect_metatags", "true", "false"),
     # the reach: as deep as Amass's built-in crawler, and no cap on a site's
-    # pages. The CROWler cuts each level's links to what is left of the cap
-    # before it leaves out the ones it has read, so that a cap ends a crawl
-    # of a site with a large menu at its first level. A site is bounded by
-    # the CROWler's time for it instead (processing_timeout, 20 minutes),
-    # and Amass keeps what was read by then.
+    # pages. A site is bounded by the CROWler's time for it instead
+    # (processing_timeout, 20 minutes), and Amass keeps what was read by then.
     ("crawler", "max_depth", "3", "5"),
     ("crawler", "max_links", "100", "0"),
     # a screenshot of each site's start page, and of no other page: the

@@ -798,7 +798,7 @@ services:
 
   crowler-engine:
     profiles: [crowler]
-    image: zfpsystems/crowler-engine:${CROWLER_VERSION:-v2.3.3}
+    image: zfpsystems/crowler-engine:${CROWLER_VERSION:-v2.3.4}
     # A digest of the files mounted below, which scripts/up writes to .env:
     # with another one, Compose makes the container again to read them.
     labels: &crowler-setup
@@ -841,7 +841,7 @@ services:
 
   crowler-api:
     profiles: [crowler]
-    image: zfpsystems/crowler-api:${CROWLER_VERSION:-v2.3.3}
+    image: zfpsystems/crowler-api:${CROWLER_VERSION:-v2.3.4}
     labels: *crowler-setup
     container_name: ${AMASS_NAMESPACE:-amass}-crowler-api
     # the one CROWler service the Amass engine reaches
