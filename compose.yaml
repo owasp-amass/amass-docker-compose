@@ -413,11 +413,14 @@ services:
     # classifier, so MCP must not wait for a model download or warm-up.
     depends_on:
       assetdb: {condition: service_healthy}
-    entrypoint: ["/bin/amass-mcp-http", "-config", "/.config/amass/config.yaml"]
+    entrypoint: ["/bin/amass-mcp-http", "-config", "/.config/amass/config.yaml", "-listen", "0.0.0.0:8090"]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/readyz"]
       interval: 15s
       timeout: 5s
+      # after an upgrade the database is brought up to date first, which
+      # takes minutes when it is large
+      start_period: 10m
       retries: 8
     restart: unless-stopped
 
